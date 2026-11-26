@@ -205,7 +205,10 @@ def _style_fonts(style, cn: str, size_pt: float, bold: bool = False):
             del rf.attrib[qn(k)]
 
 
-def _indent_chars(paragraph, first_chars: float = 0, hanging_twips: int | None = None):
+def _indent_chars(paragraph, first_chars: float = 0, hanging_twips: int | None = None,
+                  size_pt: float | None = None):
+    """缩进按字符写（firstLineChars），同时写等值的 firstLine 磅值：Word 认字符单位，
+    WPS、预览器和部分转换工具只认 firstLine，两个都写才处处一致。"""
     ppr = paragraph._p.get_or_add_pPr()
     ind = OxmlElement("w:ind")
     if hanging_twips:
@@ -214,6 +217,8 @@ def _indent_chars(paragraph, first_chars: float = 0, hanging_twips: int | None =
         ind.set(qn("w:hanging"), str(hanging_twips))
         ind.set(qn("w:hangingChars"), "200")
     elif first_chars:
+        size = size_pt or ROLES["body"][1]
+        ind.set(qn("w:firstLine"), str(int(round(first_chars * size * 20))))
         ind.set(qn("w:firstLineChars"), str(int(first_chars * 100)))
     else:
         ind.set(qn("w:firstLine"), "0")
@@ -221,7 +226,8 @@ def _indent_chars(paragraph, first_chars: float = 0, hanging_twips: int | None =
     _place(ppr, ind)
 
 
-def _para(doc, align=WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars: float = 0, line=None, before=0, after=0):
+def _para(doc, align=WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars: float = 0, line=None, before=0, after=0,
+          size_pt: float | None = None):
     p = doc.add_paragraph()
     p.alignment = align
     pf = p.paragraph_format
@@ -232,7 +238,7 @@ def _para(doc, align=WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars: float = 0, line=No
     else:
         pf.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
         pf.line_spacing = line
-    _indent_chars(p, first_chars)
+    _indent_chars(p, first_chars, size_pt=size_pt)
     return p
 
 
@@ -308,7 +314,7 @@ def _affil_line(doc, affiliations, role):
 
 
 def _label_para(doc, label, text, label_role, text_role, first_chars=2, after=0):
-    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=first_chars, after=after)
+    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=first_chars, after=after, size_pt=ROLES[text_role][1])
     add_text(p, label, label_role)
     add_text(p, text, text_role)
     return p
@@ -345,7 +351,7 @@ def add_front_matter(doc, *, title: str, authors, affiliations, abstract: str, k
     if received:
         others.append(("收稿日期：", received))
     for label, text in others:
-        p = _para(doc, WD_ALIGN_PARAGRAPH.LEFT, first_chars=2)
+        p = _para(doc, WD_ALIGN_PARAGRAPH.LEFT, first_chars=2, size_pt=ROLES["other"][1])
         add_text(p, label + text, "other")
     _state["english"] = dict(title=en_title, authors=en_authors, affiliations=en_affiliations,
                              abstract=en_abstract, keywords=en_keywords, subtitle=en_subtitle)
@@ -446,21 +452,27 @@ def add_appendix(doc, title: str, letter: str | None = None):
 
 # ---------- 正文 ----------
 
-_MARK_RE = re.compile(r"\[\[(fig|tab|eq|cite|cite-text):([^\]]+)\]\]")
+_MARK_RE = re.compile(r"\[\[(fig|tab|eq|cite|cite-text|var):([^\]]+)\]\]")
 
 
 def add_body(doc, text: str, first_chars: float = 2):
     """正文段落（5号宋体，首行缩进 2 字符）。可写交叉引用标记：
     [[fig:key]] → 图1；[[tab:key]] → 表1；[[eq:key]] → 式(1)；
-    [[cite:a,b]] → 上标 [1,2]；[[cite-text:a]] → 不上标的 [1]（“文献[1]指出”）。"""
+    [[cite:a,b]] → 上标 [1,2]；[[cite-text:a]] → 不上标的 [1]（“文献[1]指出”）；
+    [[var:z]] → 斜体的量符号 z（GB/T 3102.11：变量、量的符号排斜体）；[[var:U_0]] → U 斜体、下标 0 正体。"""
     role = "app_text" if _state["appendix"] else "body"
-    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=first_chars, line=BODY_LINE)
+    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=first_chars, line=BODY_LINE, size_pt=ROLES[role][1])
     pos = 0
     for m in _MARK_RE.finditer(text):
         if m.start() > pos:
             add_text(p, text[pos:m.start()], role)
         kind, val = m.group(1), m.group(2).strip()
-        if kind in ("fig", "tab"):
+        if kind == "var":
+            main, _, sub = m.group(2).partition("_")
+            add_text(p, main, role, italic=True)
+            if sub:
+                set_run_font(p.add_run(sub), ROLES[role][0], ROLES[role][1], italic=False, subscript=True)
+        elif kind in ("fig", "tab"):
             add_ref(p, kind, val)
         elif kind == "eq":
             add_text(p, "式", role)
@@ -589,7 +601,7 @@ def fit_size(px_w, px_h, max_w_cm=MAX_FIG_W_CM, max_h_cm=MAX_FIG_H_CM, min_dpi=M
 
 def add_figure(doc, image_path: str, caption: str, width_cm: float | None = None, key: str | None = None,
                note: str | None = None):
-    """插图居中，图编号与图题居中置于图下方（5.4.3）；note 为图注（小5号宋体，末尾加“。”）。
+    """插图居中，图编号与图题居中置于图下方（5.4.3）；note 为图注（小5号宋体，自动加“注：”，末尾加“。”）。
     插图宜紧置于首次提及该图编号的正文之后（5.4.5）。"""
     px = image_pixels(image_path)
     w, h = fit_size(px[0], px[1], target_w_cm=width_cm) if px else (min(width_cm or MAX_FIG_W_CM, MAX_FIG_W_CM), None)
@@ -601,7 +613,7 @@ def add_figure(doc, image_path: str, caption: str, width_cm: float | None = None
     if note:
         cap.paragraph_format.keep_with_next = True
         cap.paragraph_format.space_after = Pt(0)
-        _note(doc, note, after=6)
+        _note(doc, note if note.startswith("注") else "注：" + note, after=6)
     return p, label
 
 
@@ -852,7 +864,8 @@ def add_table(doc, rows: Sequence[Sequence[str]], caption: str, key: str | None 
             th = OxmlElement("w:tblHeader")
             th.set(qn("w:val"), "true")
             _place(trpr, th)
-        if n_rows <= 15 and ri < n_rows - 1:
+        # 整表不拆、表注跟着表：放不下时由 finalize 的分页处理拆成“表×（续）”或挪正文填空
+        if ri < n_rows - 1 or note:
             for c in row.cells:
                 for para in c.paragraphs:
                     para.paragraph_format.keep_with_next = True
@@ -980,7 +993,7 @@ def add_footnote_text(paragraph, marker: str):
 def add_acknowledgement(doc, text: str):
     """致谢：引题5号黑体，内容5号楷体，排在结论之后，一般不编章编号（4.3.5）。"""
     add_heading(doc, "致谢")
-    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=2, line=BODY_LINE)
+    p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=2, line=BODY_LINE, size_pt=ROLES["ack_text"][1])
     add_text(p, text.strip(), "ack_text")
     return p
 
@@ -1175,11 +1188,23 @@ def has_page_numbers(doc) -> bool:
     return False
 
 
-def finalize(doc, page_numbers: bool = True):
+def finalize(doc, page_numbers: bool = True, fix_gaps: bool = True):
     """回填先于图、表、式出现的交叉引用；引用不存在会报错；有文献引用却没有文献表也报错。
-    页码：文档还没有页码时自动在页脚居中加上（小5号）。"""
+    页码：文档还没有页码时自动在页脚居中加上（小5号）。
+    fix_gaps：估算分页，图表放不下时不让上一页留大块空白（缩图、挪正文、拆续表，见 pagination.py）。
+    改动记在 layout_log() 里并打印出来，交付时要告诉用户。"""
     if page_numbers and not has_page_numbers(doc):
         add_page_number_footer(doc)
+    _state["layout_log"] = []
+    if fix_gaps:
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import pagination
+        _state["layout_log"] = pagination.reduce_float_gaps(doc)
+        for line in _state["layout_log"]:
+            print("[分页]", line)
     missing = []
     for it in doc.element.body.iter(qn("w:instrText")):
         txt = it.text or ""
@@ -1205,3 +1230,8 @@ def finalize(doc, page_numbers: bool = True):
     if _state["cite_order"] and not _state["bib_done"]:
         raise RuntimeError("正文有文献引用，但还没有调用 add_references")
     return doc
+
+
+def layout_log() -> list:
+    """最近一次 finalize 对分页做的改动（中文说明）。"""
+    return list(_state.get("layout_log", []))
