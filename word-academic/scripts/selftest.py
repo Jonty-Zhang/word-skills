@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""word-paper 自测。
+
+1. 示例论文（examples/build_sample.py）检查结果必须是“未发现问题”；
+2. 直接读 XML 断言：附录 B 字体字号、编号、三线表、公式为 OMML、交叉引用、页码；
+3. 两份违规论文必须查出每一类问题；
+4. 改坏示例论文的字体，FONT_SPEC 必须报出；
+5. docx_helpers 的防呆检查必须生效。
+
+    python3 scripts/selftest.py [工作目录]
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "examples"))
+
+from docx import Document  # noqa: E402
+from docx.oxml.ns import qn  # noqa: E402
+from docx.shared import Pt  # noqa: E402
+
+import build_sample  # noqa: E402
+import docx_helpers as h  # noqa: E402
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+
+
+def check(path, *extra):
+    p = subprocess.run([sys.executable, os.path.join(HERE, "check_docx.py"), path, *extra],
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def run_font(run):
+    rf = run._element.rPr.find(qn("w:rFonts")) if run._element.rPr is not None else None
+    return (rf.get(qn("w:eastAsia")) if rf is not None else None), (run.font.size.pt if run.font.size else None)
+
+
+def xml_checks(path):
+    errs = []
+    d = Document(path)
+    paras = d.paragraphs
+    texts = [p.text for p in paras]
+
+    def first(pred):
+        return next(p for p in paras if pred(p.text))
+
+    want = [
+        (lambda t: t.startswith("阶跃响应法"), "黑体", 18),
+        (lambda t: t.startswith("张三"), "楷体", 12),
+        (lambda t: t.startswith("（1. 某某大学"), "宋体", 9),
+        (lambda t: t.startswith("Measuring"), None, 14),
+        (lambda t: t.startswith("0　引言"), "黑体", 12),
+        (lambda t: t.startswith("1.1　"), "黑体", 10.5),
+        (lambda t: t.startswith("图1　"), "黑体", 9),
+        (lambda t: t.startswith("表1　"), "黑体", 9),
+        (lambda t: t.startswith("一阶RC电路的时间常数"), "宋体", 10.5),
+        (lambda t: t.startswith("感谢"), "楷体", 10.5),
+        (lambda t: t == "参考文献", "黑体", 12),
+    ]
+    for pred, font, size in want:
+        try:
+            p = first(pred)
+        except StopIteration:
+            errs.append(f"示例论文里找不到预期段落（{pred}）")
+            continue
+        for r in p.runs:
+            if not r.text.strip():
+                continue
+            f, s = run_font(r)
+            if (font and f != font) or s != size:
+                errs.append(f"“{p.text[:10]}”字体字号 {f} {s}，应为 {font} {size}")
+                break
+    abs_p = first(lambda t: t.startswith("摘要："))
+    lab, txt = abs_p.runs[0], abs_p.runs[1]
+    if run_font(lab) != ("黑体", 9) or run_font(txt) != ("仿宋", 9):
+        errs.append(f"摘要 引题/内容 字体字号不对：{run_font(lab)} / {run_font(txt)}")
+    bib = [p for p in paras if p.text.startswith("[") and "\t" in p.text]
+    if not bib or any(run_font(r)[1] != 9 for p in bib for r in p.runs if r.text.strip()):
+        errs.append("参考文献内容应为小5号")
+    heads = [t for t in texts if any(t.startswith(x) for x in ("0　", "1　", "1.1　", "1.2　", "2　", "3　"))]
+    if heads != ["0　引言", "1　原理与方法", "1.1　测量原理", "1.2　实验装置与参数", "2　结果与讨论", "3　结论"]:
+        errs.append(f"章节编号不对：{heads}")
+    if not any(t.startswith("附录A") for t in texts):
+        errs.append("缺“附录A”标题")
+    caps = [t.split("　")[0] for t in texts if t[:1] in "图表" and "　" in t[:6]]
+    if caps != ["表1", "图1", "表2"]:
+        errs.append(f"图表编号不对：{caps}")
+    eq_nums = [t.strip().split("\t")[-1] for t in texts if t.strip().endswith(")") and "\t" in t]
+    if eq_nums != ["(1)", "(2)", "(A.1)"]:
+        errs.append(f"公式编号不对：{eq_nums}")
+    if len(list(d.element.body.iter(M + "oMath"))) != 3:
+        errs.append("公式不是 3 个 OMML 可编辑公式")
+    body_txt = "\n".join(texts)
+    for frag in ("满足式(1)", "线性关系式(2)", "时间常数为式(A.1)", "如图1所示", "见表1", "见表2"):
+        if frag not in body_txt:
+            errs.append(f"交叉引用显示不对，缺“{frag}”")
+    if "式中：U 为电容两端电压" not in body_txt:
+        errs.append("“式中：”说明格式不对")
+    if not h.has_page_numbers(d):
+        errs.append("没有页码")
+    for tbl in d.element.body.iter(W + "tbl"):
+        if tbl.find(f".//{{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}}inline") is not None:
+            continue
+        b = tbl.find(f"{W}tblPr/{W}tblBorders")
+        if b.find(W + "top").get(W + "sz") != "12" or b.find(W + "insideV").get(W + "val") != "nil":
+            errs.append("表格不是三线表")
+        for tc in tbl.iter(W + "tc"):
+            if "".join(x.text or "" for x in tc.iter(W + "t")).strip() == "—":
+                errs.append("空单元格被填成了“—”（5.5.4：空白与“—”含义不同）")
+                break
+    return errs
+
+
+def build_bad1(path):
+    """各类违规：题名过长、摘要带编号、关键词 2 个且用逗号、无英文、标题格式、断号、结论无编号、
+    表题在表下、同上、表注无句号、单位无空格、3千5百、~、半角标点、公式1、网格表、无页码、无参考文献、字体不对。"""
+    d = Document()
+    d.add_paragraph("一种基于改进型深度卷积神经网络与多尺度特征融合的复杂场景目标检测方法研究")
+    d.add_paragraph("张三")
+    d.add_paragraph("摘要：本文提出一种方法，如图1所示，效果优于文献[2]。")
+    d.add_paragraph("关键词：目标检测，方法")
+    d.add_heading("1 引言", 1)
+    d.add_paragraph("实验温度为25℃，转速3000rpm，耗时3千5百秒，长度10~20 mm,误差较小;详见公式1。")
+    d.add_heading("一、实验方法", 1)
+    d.add_heading("3　结果与分析。", 1)
+    d.add_heading("3.2　测量结果", 2)
+    t = d.add_table(rows=3, cols=2)
+    t.style = "Table Grid"
+    for i, row in enumerate([["组别", "结果"], ["1", "10"], ["2", "同上"]]):
+        for j, v in enumerate(row):
+            t.cell(i, j).text = v
+    d.add_paragraph("表1 测量结果。")
+    d.add_paragraph("注：数据为平均值")
+    d.add_heading("结论", 1)
+    for p in d.paragraphs:
+        for r in p.runs:
+            r.font.size = Pt(10.5)
+    d.save(path)
+
+
+def build_bad2(path):
+    """结构问题：缺摘要和作者信息，参考文献排在结论之前。"""
+    d = Document()
+    d.add_paragraph("短题名")
+    d.add_paragraph("关键词：甲；乙；丙")
+    d.add_heading("1　引言", 1)
+    d.add_paragraph("正文。")
+    d.add_heading("参考文献", 1)
+    d.add_paragraph("[1]\t张三.题名[J].刊名,2020,1(1):1-2.")
+    d.add_heading("2　结论", 1)
+    d.save(path)
+
+
+def guard_checks():
+    errs = []
+    from docx import Document as D
+
+    def must_raise(fn, what):
+        try:
+            fn()
+            errs.append(f"防呆没生效：{what}")
+        except (ValueError, KeyError, RuntimeError):
+            pass
+
+    h.reset_counters()
+    d = D()
+    h.setup_document(d)
+    base = dict(title="题名", authors=["张三"], affiliations=["某大学"], abstract="摘要内容。")
+    must_raise(lambda: h.add_front_matter(d, keywords=["甲", "乙"], **base), "关键词只有 2 个")
+    must_raise(lambda: h.add_front_matter(d, keywords=["甲", "乙", "丙"], **{**base, "abstract": "如图1所示。"}),
+               "摘要里有图号")
+    must_raise(lambda: h.add_heading(d, "结果与分析。"), "标题末尾带句号")
+    must_raise(lambda: h.add_heading(d, "某节", level=5), "5 级标题")
+    must_raise(lambda: h.add_table(d, [["a", "b"], ["1", "同上"]], caption="x"), "表格里写“同上”")
+    must_raise(lambda: h.set_run_font(d.add_paragraph().add_run("x"), "宋体", 8), "8 pt 字号")
+    must_raise(lambda: h.gbt7714("EB", None, "网页", url="https://x.cn"), "网页缺引用日期")
+    h.reset_counters()
+    d2 = D()
+    h.setup_document(d2)
+    h.add_body(d2, "见[[fig:none]]。")
+    must_raise(lambda: h.finalize(d2), "引用不存在的图")
+    return errs
+
+
+def main():
+    work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-paper-selftest-")
+    os.makedirs(work, exist_ok=True)
+    failures = []
+
+    sample = build_sample.build(work)
+    code, out = check(sample)
+    print("---- 示例论文 ----\n" + out)
+    if "未发现问题" not in out:
+        failures.append("示例论文没有通过检查（应为“未发现问题”）")
+    failures += ["示例论文：" + e for e in xml_checks(sample)]
+
+    bad1 = os.path.join(work, "bad1.docx")
+    build_bad1(bad1)
+    code, out = check(bad1)
+    print("---- 违规论文 1 ----\n" + out)
+    for c in ("TITLE_LEN", "ABSTRACT", "KEYWORDS", "ENGLISH", "HEADING_FORMAT", "HEADING_SEQ", "FONT_SPEC",
+              "CAPTION_FORMAT", "TABLE_CAPTION_POS", "TABLE_CELL", "NOTE_END", "UNIT", "NUMBER", "PUNCT",
+              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE"):
+        if f"[{c}]" not in out:
+            failures.append(f"违规论文 1 没查出 {c}")
+    for frag in ("摘要中不应含有", "关键词 2 个", "用“；”分隔", "编号后应空 1 个汉字", "阿拉伯数字分级",
+                 "标题末尾不加标点", "“结论”应编章编号", "表题放在了表格下方", "“同上”", "缺参考文献",
+                 "25℃", "rpm", "3千5百", "～", "式(1)", "页码"):
+        if frag not in out:
+            failures.append(f"违规论文 1 的报告里缺少：{frag}")
+
+    bad2 = os.path.join(work, "bad2.docx")
+    build_bad2(bad2)
+    code, out = check(bad2)
+    print("---- 违规论文 2 ----\n" + out)
+    for frag in ("缺中文摘要", "没有作者信息", "结论应排在参考文献之前"):
+        if frag not in out:
+            failures.append(f"违规论文 2 的报告里缺少：{frag}")
+
+    # 改坏示例论文的字体：摘要内容改成宋体 10.5、正文改成黑体
+    d = Document(sample)
+    for p in d.paragraphs:
+        if p.text.startswith("摘要："):
+            for r in p.runs[1:]:
+                r._element.rPr.find(qn("w:rFonts")).set(qn("w:eastAsia"), "宋体")
+                r.font.size = Pt(10.5)
+        if p.text.startswith("一阶RC电路的时间常数"):
+            for r in p.runs:
+                if r._element.rPr is not None and r._element.rPr.find(qn("w:rFonts")) is not None:
+                    r._element.rPr.find(qn("w:rFonts")).set(qn("w:eastAsia"), "黑体")
+    mutated = os.path.join(work, "mutated.docx")
+    d.save(mutated)
+    code, out = check(mutated)
+    print("---- 改坏字体的示例论文 ----\n" + out)
+    for frag in ("中文摘要、关键词 内容 小5号仿宋", "正文内容 5号宋体"):
+        if frag not in out:
+            failures.append(f"字体改坏后 FONT_SPEC 没报出：{frag}")
+
+    failures += guard_checks()
+
+    print("工作目录：", work)
+    if failures:
+        print("SELFTEST FAIL")
+        for f in failures:
+            print(" -", f)
+        return 1
+    print("SELFTEST PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
