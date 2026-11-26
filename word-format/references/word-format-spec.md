@@ -34,7 +34,48 @@
 ### 页眉页脚
 
 1. 默认不添加页眉。
-2. 如文档较长（大于等于10页），可在页脚居中插入页码。
+2. **一律在页脚居中插入页码**，不论篇幅长短：阿拉伯数字，五号，宋体 / Times New Roman。
+   用 python-docx 生成时，保存前调用下面的 `add_page_number(doc)`（已有页码的节会跳过）：
+
+```python
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Pt
+
+
+def add_page_number(doc, size_pt=10.5):
+    """每一节的页脚居中插入页码（PAGE 域），五号宋体 / Times New Roman。已有页码的节跳过。"""
+    for section in doc.sections:
+        footer = section.footer
+        if any((it.text or "").strip().upper().startswith("PAGE")
+               for it in footer._element.iter(qn("w:instrText"))):
+            continue
+        p = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run()
+        run.font.size = Pt(size_pt)
+        run.font.name = "Times New Roman"
+        rpr = run._element.get_or_add_rPr()
+        rfonts = rpr.find(qn("w:rFonts"))
+        if rfonts is None:
+            rfonts = OxmlElement("w:rFonts")
+            rpr.insert(0, rfonts)
+        rfonts.set(qn("w:eastAsia"), "宋体")
+        for kind, text in (("begin", None), (None, " PAGE "), ("separate", None), (None, "1"), ("end", None)):
+            if kind:
+                el = OxmlElement("w:fldChar")
+                el.set(qn("w:fldCharType"), kind)
+            elif text.strip() == "PAGE":
+                el = OxmlElement("w:instrText")
+                el.set(qn("xml:space"), "preserve")
+                el.text = text
+            else:
+                el = OxmlElement("w:t")
+                el.text = text
+            run._element.append(el)
+```
+
 3. 封面如存在，不显示页码。
 4. 不要因为页码导致正文、图片或表格错位。
 
@@ -669,7 +710,7 @@ def make_three_line(doc, table, header_rows=1):
 12. 图片是否居中、清晰、未变形。
 13. 公式是否可编辑且显示正常。
 14. 标题编号是否统一。
-15. 页码是否正常。
+15. 是否有页码（页脚居中），页码是否正常。
 16. 是否没有多余空白页。
 17. 是否没有 AI 生成痕迹、任务说明或过程说明。
 18. 整体版面是否适合直接提交。
