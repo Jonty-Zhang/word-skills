@@ -21,7 +21,7 @@
   TABLE_CELL      表格里用了“同上”“同左”，或表头用斜线（5.5.4）
   NOTE_END        图注、表注末尾没有“。”（5.4.3、5.5.3）
   UNIT            数值与单位符号之间没有空隙、用了废弃的量名称或单位缩写（5.3）
-  NUMBER          “3千5百”这类混写、数值范围用了“~”（5.6）
+  NUMBER          “3千5百”这类混写、数值范围用了“~”、大于 999 的数没有三位分节（5.6）
   EQ_REF          公式引用写成“公式1”“式1”，应为“式(1)”（5.2.4）
   PUNCT           中文里用了半角标点（5.1，GB/T 15834）
   PAGE_NUMBER     没有页码
@@ -125,6 +125,9 @@ AI_WORDS = {
 }
 SUMMARY_WORDS = ["综上所述", "总而言之", "总的来说", "总之"]
 FLAW_WORDS = ["不足", "局限", "缺陷", "缺点", "有待", "尚未", "仍需", "仍有", "不够", "欠缺", "改进空间", "遗憾", "未能", "有限"]
+# “不足1 h”“不足5%”是数量比较，“有限元”“有限公司”是术语，都不算缺点表述
+FLAW_RE = re.compile(r"不足(?![\d０-９一二三四五六七八九十百千万几半])|局限|缺陷|缺点|有待|尚未|仍需|仍有|不够|欠缺"
+                     r"|改进空间|遗憾|未能|有限(?!元|公司|责任|集|域|差分|状态|个)")
 FORMAL_SELF = ["笔者", "本文"]
 CASUAL_SELF_RE = re.compile(r"我(?!们|国|校|院|方|省|市|党|军)")
 WE_RE = re.compile(r"我们")
@@ -1016,7 +1019,7 @@ def check_text(doc, rep):
         if is_heading(p, info) and t.strip():
             section = t.strip()[:20]
             continue
-        if any(w in t for w in FLAW_WORDS):
+        if FLAW_RE.search(t):
             sec_hits[section].append(i + 1)
             total += 1
     if len(sec_hits) >= 3 or total >= 6:
@@ -1163,6 +1166,29 @@ SPEC = {  # 附录 B 表 B.1
     "ref_text": ("宋体", 9, "参考文献 内容 小5号宋体"),
     "app_label": ("黑体", 12, "附录编号、标题 小4号黑体"),
 }
+
+
+_NUM_TOKEN = re.compile(r"(?<![A-Za-z0-9_.\-/—:：#])(\d+)(\.\d+)?(?![A-Za-z0-9_\-/])")
+_UNIT_AFTER = re.compile(r"\s?(?:[A-Za-zμΩ℃°%‰]|元|个|次|台|人)")
+
+
+def ungrouped_numbers(text: str) -> list:
+    """没有三位分节的数（5.6.4 a)）。年份、邮编、编号类数字不算：
+    整数部分 5～9 位，或 4 位且后面紧跟单位；小数部分 4 位以上。"""
+    hits = []
+    for m in _NUM_TOKEN.finditer(text):
+        ip, dp = m.group(1), m.group(2) or ""
+        after = text[m.end():m.end() + 3]
+        before = text[max(0, m.start() - 2):m.start()]
+        if after.startswith(("年", "级", "号", "届")) or (len(ip) == 6 and re.match(r"[A-Za-z一-鿿] $", before)):
+            # 年份、年级、编号；“北京 100000”“Beijing 100000”这类邮编
+            continue
+        bad_int = 5 <= len(ip) <= 9 or (len(ip) == 4 and _UNIT_AFTER.match(text, m.end()) and not dp
+                                        and not 1900 <= int(ip) <= 2099)
+        bad_dec = len(dp) - 1 >= 4
+        if bad_int or bad_dec:
+            hits.append(m.group(0))
+    return hits
 
 
 def _count_words(text: str) -> int:
@@ -1550,7 +1576,7 @@ def check_paper(doc, rep, check_fonts_spec=True):
     if "bib" in heading_pos:
         end = heading_pos.get("appendix", len(elems))
         bib_ids = {id(e) for e in elems[heading_pos["bib"]:end]}
-    unit_hits, num_hits, range_hits, punct_hits, eq_hits = [], [], [], [], []
+    unit_hits, num_hits, range_hits, punct_hits, eq_hits, group_hits = [], [], [], [], [], []
     old_q = Counter()
     for p in body.iter(qn("w:p")):
         if id(p) in bib_ids or is_code_like(p):
@@ -1567,6 +1593,7 @@ def check_paper(doc, rep, check_fonts_spec=True):
                 old_q[q] += 1
         num_hits += re.findall(r"\d+[千百十](?:\d+[百十]?)*", t)
         range_hits += re.findall(r"\d+(?:\.\d+)?\s*~\s*\d+(?:\.\d+)?", t)
+        group_hits += ungrouped_numbers(t)
         if CJK_CHAR.search(t):
             punct_hits += re.findall(r"[一-鿿][,;?!]|[,;?!][一-鿿]|[一-鿿]:(?!\d)", t)
             punct_hits += re.findall(r"[一-鿿]\([^()]*[一-鿿][^()]*\)", t)
@@ -1579,6 +1606,8 @@ def check_paper(doc, rep, check_fonts_spec=True):
         rep.warn("NUMBER", f"阿拉伯数字不应与“千”“百”等数词连用：{num_hits[:5]}（5.6.4）")
     if range_hits:
         rep.warn("NUMBER", f"数值范围用“～”连接，如“30～40 mL”：{range_hits[:5]}（5.6、GB/T 15835）")
+    if group_hits:
+        rep.warn("NUMBER", f"大于 999 的数和多于 3 位的小数宜三位分节（3 000、0.000 1）：{group_hits[:6]}（5.6.4 a)）")
     if punct_hits:
         rep.warn("PUNCT", f"中文行文中用了半角标点或半角括号，应符合 GB/T 15834：{punct_hits[:6]}（5.1）")
     if eq_hits:
