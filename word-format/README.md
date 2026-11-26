@@ -77,7 +77,7 @@ Use $word-format to format this document into a polished .docx file.
 
 | 类别 | 规范 |
 |------|------|
-| 页面 | A4，纵向，四边页边距 2.5 cm |
+| 页面 | A4，纵向，四边页边距 2.5 cm；一律加页码，页脚居中 |
 | 正文中文 | 宋体，五号 |
 | 正文英文/数字/变量/单位 | Times New Roman |
 | 一级标题 | 宋体，小三，加粗 |
