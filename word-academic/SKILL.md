@@ -1,11 +1,14 @@
 ---
-name: word-paper
-description: Use when writing, formatting or checking a Chinese academic paper as a Word file that must follow the national standard — 课程论文、小论文、结课论文、学术论文、期刊投稿稿件 — especially when the request mentions 国标、GB/T 7713.2、摘要和关键词、英文摘要、论文格式规范、按论文格式排版. Stricter than word-report. Not for 毕业论文/学位论文 (GB/T 7713.1) or for 实验报告、课程报告、汇报稿 (use word-report).
+name: word-academic
+description: Use when writing, formatting or checking a rigorous Chinese academic paper as a Word file that must strictly follow GB/T 7713.2—2022 down to the Appendix B journal font sizes — 学术论文、期刊投稿稿件、严格按国标排版的论文 — especially when the request mentions 国标、GB/T 7713.2、附录B、期刊格式、投稿、英文摘要. For 课程论文、结课论文、小论文 that need a standard but readable layout, use word-paper. Not for 毕业论文/学位论文 (GB/T 7713.1) or 实验报告、课程报告、汇报稿 (use word-report).
 ---
 
-# Word Paper：符合国标的学术论文
+# Word Academic：严格按国标的学术论文
 
-一句话：**交出去的 .docx 要能直接当学术论文提交。结构、编号、图表、公式、量和单位、参考文献、字体字号逐条符合 GB/T 7713.2—2022。**
+一句话：**交出去的 .docx 要能直接当学术论文投稿。结构、编号、图表、公式、量和单位、参考文献、字体字号逐条符合 GB/T 7713.2—2022。**
+
+字号严格按附录 B，那是期刊排印用的字号：摘要、表格、参考文献都是小5号，正文是5号。单栏 A4 上看起来像期刊页面，这是有意的。
+课程论文要“符合国标又好看”时，用 word-paper：它的结构、编号、图表规则和本 skill 一样，字号放大到课程论文常用的版式。
 
 依据：
 
@@ -27,7 +30,8 @@ description: Use when writing, formatting or checking a Chinese academic paper a
 
 | 情况 | 做法 |
 |---|---|
-| 课程论文、小论文、结课论文、期刊投稿 | 用本 skill |
+| 期刊投稿、要求严格按国标（含附录 B 字号）的学术论文 | 用本 skill |
+| 课程论文、小论文、结课论文 | 用 word-paper |
 | 毕业论文、学位论文 | 不适用。它们按 GB/T 7713.1—2025，有封面、声明、目次、每章另起页等要求，按学校模板做 |
 | 实验报告、课程报告、汇报稿、读书报告 | 用 word-report |
 | 期刊或学校给了模板、投稿须知 | **模板优先**。复制模板再填内容，本 skill 只管模板没规定的部分；检查时加 `--template` |
@@ -46,10 +50,11 @@ description: Use when writing, formatting or checking a Chinese academic paper a
 | 表 | **三线表**；“表1　表题”置于顶线上方；表头不用斜线；不用“同上”；空白、“—”、“0”含义不同；栏目写“量/单位”（5.5） |
 | 数学式 | Word 可编辑公式；另行居中，编号“(1)”在最右端；“式中：v 为……”；正文写“式(1)”（5.7） |
 | 量和单位 | 数值与单位之间留空隙：20 ℃、1.84 g/mL；不用 rpm、ppm；不用“电流强度”“天数”（5.3） |
-| 数字 | 有效数字写全（1.50）；不写“3千5百”；范围用“～”（5.6） |
+| 数字 | 有效数字写全（1.50）；不写“3千5百”；范围用“～”；大于 999 的数宜三位分节，如 3 000、0.000 1（5.6） |
 | 参考文献 | GB/T 7714—2025 顺序编码制；正文上标交叉引用 [1,3]、[2-4]；文献表小5号、悬挂缩进 2 字符（4.3.6） |
 | 字体字号 | **严格按附录 B**：题名小2号黑体，作者小4号楷体，摘要小5号仿宋，章标题小4号黑体，节标题5号黑体，正文5号宋体，图表题小5号黑体，表格内容小5号宋体。全文最小 9 pt。见 `fonts.md` |
 | 页面 | A4，四边 2.5 cm；**页码一律加**，页脚居中，小5号 |
+| 分页 | 图表放不下时不让上一页留大块空白：`finalize` 估算分页，按需缩图、把后文挪到图表前、长表拆成“表×（续）”（5.5.5） |
 | 语言 | 规范汉字，GB/T 15834 标点；自称“本文”；不出现“按照要求”“以下是”等元话语；缺点只在结论末尾写一次（`wording.md`） |
 
 ## 2. 流程
@@ -79,11 +84,13 @@ description: Use when writing, formatting or checking a Chinese academic paper a
    h.add_heading(doc, "结论"); h.add_acknowledgement(doc, "……")
    h.add_references(doc, [(key, h.gbt7714("J", [...], "题名", journal=..., year=...)), ...])
    h.add_appendix(doc, "附录标题")              # 可选
-   h.finalize(doc)                              # 回填交叉引用，自动加页码
+   h.finalize(doc)                              # 回填交叉引用，自动加页码，处理图表分页留白
+   print(h.layout_log())                        # 分页改动，交付时说明
    ```
 
    - **不要**直接用 `doc.add_table`、`doc.add_heading`、手打编号。
    - 字体字号、编号、三线表、题注、页码都由 helpers 保证。
+   - 正文里的量符号用 `[[var:z]]` 排斜体，`[[var:U_0]]` 带下标（GB/T 3102.11）。
    - 公式靠 pandoc 生成 OMML。
 5. **检查**：
 
@@ -93,7 +100,9 @@ description: Use when writing, formatting or checking a Chinese academic paper a
 
    - ERROR 必须清零。
    - WARN 逐条处理；确实不改的，交付时说明理由。
-6. **看页面**：有 Word 时打开，全选按 F9 更新域，逐页看分页、续表、公式。没有渲染条件就在交付时说明。
+6. **看页面**：有 Word 时打开，全选按 F9 更新域，逐页看分页、续表、公式。
+   - `finalize` 的分页处理是估算，和 Word 实际排版有误差。`layout_log()` 里的每一条（缩图、挪段落、拆续表、未处理的空白）都要写进交付说明。
+   - 没有渲染条件就在交付时说明没看过页面。
 7. **文件名**：`论文题名_姓名.docx`。
 
 ## 3. 交付前自检
@@ -108,20 +117,24 @@ description: Use when writing, formatting or checking a Chinese academic paper a
 - [ ] 参考文献 GB/T 7714—2025，正文引用是交叉引用，每条都被引用
 - [ ] 字体字号与附录 B 一致（`FONT_SPEC` 无错误），没有小于 9 pt 的字
 - [ ] 有页码
+- [ ] `layout_log()` 的分页改动已写进交付说明
 - [ ] `check_docx.py` 0 ERROR；交付说明写清楚：文件位置、哪些材料是用户提供的、哪些内容缺失或未验证
 
 ## 4. 常见翻车
 
 | 现象 | 处理 |
 |---|---|
-| 章标题写成“一、引言”“第1章 引言” | 改成“0　引言”“1　……”，用 `add_heading` 自动编号 |
+| 章标题写成“第1章 引言” | 学术论文不用“第×章”。默认用“0　引言”“1　……”，`add_heading` 自动编号 |
+| 章标题写成“一、引言” | 标准允许传统编号（5.2.2），但全文要统一，期刊一般要求阿拉伯数字分级。没有模板要求时用 `add_heading` 的阿拉伯数字 |
 | 编号和标题之间是半角空格或没有空格 | 改成 1 个全角空格 |
 | 摘要里写“如图1所示”“文献[3]指出” | 删掉编号，用文字描述 |
 | 关键词用逗号隔开、只有 2 个 | 3～8 个，用“；” |
 | 图题在图上方、表题在表下方 | 图题在下，表题在上 |
 | 表格里写“同上”，空格填“—” | 重复写出；没测的格子留空，“—”只表示测过未发现 |
 | 正文写“公式1”“式1” | 写“式(1)”，用 `[[eq:key]]` |
-| “25℃”“3000rpm”“10~20 mm” | “25 ℃”“3000 r/min”“10～20 mm” |
+| 正文里的 U、t、τ 是正体 | 用 `[[var:U]]` 排斜体 |
+| “25℃”“3000rpm”“10~20 mm” | “25 ℃”“3 000 r/min”“10～20 mm” |
+| 图表挪到下一页，上一页底部空一大块 | `finalize` 会自动处理；`layout_log()` 里写着“未自动处理”的，在 Word 里调整图的大小或前后段落 |
 | 摘要、图题、表格内容都用了五号 | 附录 B 规定是小5号 |
 | 黑体标题又点了加粗 | 中文黑体不加粗，只有西文和数字加粗 |
 | 结论没编号、致谢编了号 | 结论编章号，致谢不编 |
