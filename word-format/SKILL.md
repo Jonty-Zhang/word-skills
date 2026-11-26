@@ -73,6 +73,7 @@ Always produce an actual Word document. Do not stop at formatting advice.
 Apply these defaults unless the user or template says otherwise:
 
 - A4 portrait pages with 2.5 cm margins on all sides and no gutter.
+- **Always add page numbers**, regardless of length: Arabic numerals centered in the footer, 五号; no page number on a cover. With python-docx, call `add_page_number(doc)` from the spec before saving.
 - Chinese body text in Songti/宋体, five-point size; English, digits, variables, and units in Times New Roman at the surrounding size.
 - First-level headings in Songti/宋体, 小三, bold; second-level headings in Heiti/黑体, 小四, not bold; lower headings in Heiti/黑体, 五号, not bold.
 - Body paragraphs with first-line indent of 2 Chinese characters, justified alignment, and 1.5 line spacing.
@@ -109,7 +110,7 @@ Before final delivery, check the document against `references/word-format-spec.m
 
 - Page size, margins, fonts, heading levels, paragraph indentation, and line spacing.
 - Whether an extra full-document title was accidentally added.
-- Whether tables, figures, formulas, captions, and page numbers are visible and correctly placed.
+- Whether every section's footer has a centered page number, and tables, figures, formulas and captions are visible and correctly placed.
 - Whether every paragraph inside a table has 0 spacing before and after.
 - Whether every table is a three-line table with single solid rules only — no double lines, cell spacing, built-in table styles or paragraph borders — and sensible width and column proportions.
 - Whether citations are cross-references and the reference list uses a hanging indent (not the body's first-line indent), with every entry cited and every entry in GB/T 7714—2025 form (no 2015 habits such as EINSTEIN A or access dates on print sources).
@@ -127,6 +128,7 @@ Before final delivery, check the document against `references/word-format-spec.m
 | Double-line table (double borders, cell spacing, or a built-in style's conditional formatting) | Rebuild with `make_three_line()`: Normal Table style, conditional formatting off, no cell spacing, single solid rules only |
 | Hand-typed 图 N / 见图 N goes wrong after adding or deleting a figure | Insert captions as SEQ fields and references as REF cross-references, then update fields |
 | Reference entries indented like body text, wrapped lines flush left | Remove the first-line indent; use a 2-character hanging indent and a tab after the number |
+| No page numbers (the old rule only added them to documents of 10+ pages) | Always insert a centered PAGE field in the footer with `add_page_number(doc)` |
 | Blank gap under the text in every table row | Set cell paragraphs' space before/after to 0; with python-docx also set the Normal style's spacing to 0 |
 | AI process wording in output | Remove "根据用户要求", "AI 生成", etc. |
 | Overusing highlights | Light blue only, max 20%, never bold+highlight |
