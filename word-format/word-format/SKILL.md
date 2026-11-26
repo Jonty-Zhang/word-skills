@@ -25,6 +25,21 @@ Always produce an actual Word document. Do not stop at formatting advice.
 - User is working with PDFs only
 - User needs English-only academic formatting (APA, MLA)
 
+## 表格硬规则：只有三线表
+
+**所有表格都必须是三线表，没有例外，禁止双线表。**只有模板明确规定了别的表格样式时才例外。
+
+- **线**：只有顶线和底线（1.5 磅）、栏目线（0.75 磅），可选分组线和合计线（0.5 磅）。全部是黑色单实线。
+- **一律不允许**：
+  - 双线、粗细线组合、虚线；
+  - 单元格间距（会把每条线画成两条）；
+  - 网格型、浅色列表、网格表等内置表格样式（条件格式会自动加线）；
+  - 段落边框补线；
+  - 只有上下两条线、缺栏目线；
+  - 竖线、表身横线、底纹。
+- **用 python-docx 生成时**：建表后必须调用 `references/word-format-spec.md` 里的 `make_three_line()`。
+- **交付前**：逐个表格检查。如果装了 word-report skill，可以运行它的 `check_docx.py`，`TABLE_NOT_3LINE` 必须为 0。
+
 ## Before/After Example
 
 **Before (raw text):**
@@ -39,7 +54,8 @@ Always produce an actual Word document. Do not stop at formatting advice.
 - A4 portrait, 2.5cm margins
 - 一级标题：宋体小三加粗（一、实验目的）
 - 正文：宋体五号，首行缩进2字符，1.5倍行距
-- 原生Word表格，公式可编辑
+- 原生Word三线表，公式可编辑
+- 图表编号用题注，正文引用用交叉引用
 - 页码居中，无AI痕迹
 
 ## Core Workflow
@@ -62,9 +78,12 @@ Apply these defaults unless the user or template says otherwise:
 - Body paragraphs with first-line indent of 2 Chinese characters, justified alignment, and 1.5 line spacing.
 - Chinese hierarchical numbering by default: `一、`, `（一）`, `1.`, `（1）`. Preserve an existing complete numbering system if it is already consistent.
 - Light blue highlight or text color only for genuinely important content, never more than 20% of the document, and never combined with bold.
-- Tables as Word native tables, centered, within margins, with table titles above.
+- Tables as Word native **three-line tables (三线表)**: top and bottom rules 1.5 pt, header rule 0.75 pt, optional 0.5 pt group rule under a merged upper header and 0.5 pt rule above a total row; no vertical lines, no other horizontal lines, no shading. Header centered and not bold; numeric and short columns centered, long-text columns left-aligned; single line spacing; cell padding 0.1 cm top/bottom, 0.19 cm left/right; rows never split across pages and header rows repeat.
+- Table width sized to content, between 60% and 100% of the text width (full width for ≥5 columns or long-text columns); column widths proportional to content, each at least 1.8 cm. Table titles above (楷体五号, centered), notes below starting with “注：”.
 - Table cell text with 0 spacing before and after. Never add 段后间距 after text inside a table; when building with python-docx, zero it explicitly, because the default template adds 10 pt after every paragraph and cells inherit it.
 - Figures centered, proportional, clear, and paired with captions below.
+- Figure and table numbers are Word captions (SEQ fields) and in-text mentions such as “如图 3.2 所示” are cross-references (REF fields to `_Ref` bookmarks), never typed by hand. Theses, course papers, reviews and documents of 10+ pages number by chapter (图 3.16); lab reports and short documents number continuously (图 1). See the 题注与交叉引用 section of the spec.
+- References follow **GB/T 7714—2025** (in force since 2026-07-01, replacing the 2015 edition; follow 2015 only if the template requires it), numeric order: document-type codes mandatory except for standards, Western surnames with only the initial capitalized (Einstein A), access dates only for online resources, persistent identifiers (DOI/CSTR) last, half-width symbols. In-text citations are cross-references to the reference numbers (SEQ number + bookmark in the list, `REF` field in the text), superscript, merged as [1,3] or [2-4]; never hand-typed. The reference list has **no first-line indent and a 2-character hanging indent** with the number flush left and a tab stop at the hanging position, so continuation lines align with the entry text.
 - Equations as editable Word equations, not screenshots.
 
 ## Document-Type Handling
@@ -92,6 +111,9 @@ Before final delivery, check the document against `references/word-format-spec.m
 - Whether an extra full-document title was accidentally added.
 - Whether tables, figures, formulas, captions, and page numbers are visible and correctly placed.
 - Whether every paragraph inside a table has 0 spacing before and after.
+- Whether every table is a three-line table with single solid rules only — no double lines, cell spacing, built-in table styles or paragraph borders — and sensible width and column proportions.
+- Whether citations are cross-references and the reference list uses a hanging indent (not the body's first-line indent), with every entry cited and every entry in GB/T 7714—2025 form (no 2015 habits such as EINSTEIN A or access dates on print sources).
+- Whether figure/table numbers are caption fields, in-text references are cross-reference fields, numbering is continuous, and nothing shows “错误！未找到引用源” after updating fields (Ctrl+A, F9).
 - Whether highlights are light blue, restrained, and not bold.
 - Whether there are extra blank pages, excessive empty lines, broken captions, or AI/process wording.
 
@@ -101,6 +123,10 @@ Before final delivery, check the document against `references/word-format-spec.m
 |---------|-----|
 | Adding a full-document title | Do NOT add extra title unless user explicitly requests |
 | Using screenshots for tables/equations | Always use Word native tables and editable equations |
+| Full grid table (Table Grid) with vertical lines | Use a three-line table: only top/bottom 1.5 pt and header 0.75 pt rules |
+| Double-line table (double borders, cell spacing, or a built-in style's conditional formatting) | Rebuild with `make_three_line()`: Normal Table style, conditional formatting off, no cell spacing, single solid rules only |
+| Hand-typed 图 N / 见图 N goes wrong after adding or deleting a figure | Insert captions as SEQ fields and references as REF cross-references, then update fields |
+| Reference entries indented like body text, wrapped lines flush left | Remove the first-line indent; use a 2-character hanging indent and a tab after the number |
 | Blank gap under the text in every table row | Set cell paragraphs' space before/after to 0; with python-docx also set the Normal style's spacing to 0 |
 | AI process wording in output | Remove "根据用户要求", "AI 生成", etc. |
 | Overusing highlights | Light blue only, max 20%, never bold+highlight |
