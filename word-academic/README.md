@@ -1,6 +1,10 @@
-# word-paper
+# word-academic
 
-按国家标准写学术论文的 Word skill。适用于课程论文、小论文、结课论文、期刊投稿稿件。比 [word-report](https://github.com/Jonty-Zhang/word-report-skill) 更严格：结构、编号、图表、公式、量和单位、参考文献、字体字号都对照国标条款检查。
+严格按国家标准写学术论文的 Word skill，适用于期刊投稿和要求严格按国标排版的论文。结构、编号、图表、公式、量和单位、参考文献、字体字号都对照国标条款检查，字号也严格按 GB/T 7713.2 附录 B（期刊排印字号）。
+
+姊妹 skill：
+- [word-paper](https://github.com/Jonty-Zhang/word-paper-skill)：课程论文版。国标的硬性要求不变，字号放大到课程论文常用的版式，语言更平实。
+- [word-report](https://github.com/Jonty-Zhang/word-report-skill)：实验报告、课程报告、汇报稿。
 
 ## 依据的标准
 
@@ -21,6 +25,7 @@
 - **参考文献**：GB/T 7714—2025 顺序编码制。正文是上标交叉引用，文献表小5号、悬挂缩进。
 - **字体字号**：严格按附录 B。题名小2号黑体，作者小4号楷体，摘要小5号仿宋，章标题小4号黑体，正文5号宋体，图表题小5号黑体。
 - **页码**：一律加，页脚居中。
+- **分页**：图表在本页放不下时，不让本页留大块空白。依次尝试略微缩图、把后文挪到图表前、长表拆成“表×（续）”，改动都会列出来。
 - **检查**：`check_docx.py` 逐条对照条款报告问题，每条都标出条款号。
 
 ## 文件
@@ -33,6 +38,7 @@ references/front-matter.md        题名、作者、摘要、关键词、英文�
 references/references-gbt7714.md  文献引用与参考文献表（GB/T 7714—2025）
 references/wording.md             禁用表述、去 AI 味、学术论文的语气
 scripts/docx_helpers.py           生成论文的函数
+scripts/pagination.py             估算分页，处理图表换页留下的空白
 scripts/check_docx.py             成品检查
 scripts/fit_images.py             修正超尺寸、变形的图片
 scripts/selftest.py               自测
@@ -44,15 +50,15 @@ examples/build_sample.py          一篇完整的示例论文（数据和文献�
 仓库根目录就是 skill 目录：
 
 ```bash
-git clone https://github.com/Jonty-Zhang/word-paper-skill.git ~/.agents/skills/word-paper
-ln -s ../../.agents/skills/word-paper ~/.claude/skills/word-paper
+git clone https://github.com/Jonty-Zhang/word-academic-skill.git ~/.agents/skills/word-academic
+ln -s ../../.agents/skills/word-academic ~/.claude/skills/word-academic
 ```
 
 依赖：Python 3、`python-docx`、`Pillow`、`lxml`，以及 [pandoc](https://pandoc.org)（用于生成可编辑公式）。
 
 ## 用法
 
-对 agent 说“用 word-paper 写一篇……的课程论文”，或者直接让它按国标排版论文。
+对 agent 说“用 word-academic 写一篇……的论文”，或者“严格按国标排版这篇投稿”。
 
 手动检查一份论文：
 
