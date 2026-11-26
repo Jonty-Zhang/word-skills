@@ -18,33 +18,40 @@
 ## 目录结构
 
 ```text
-word-format-skill/
-├── README.md
+word-format-skill/             # 仓库根目录就是 skill 目录
+├── SKILL.md                   # 核心说明
+├── agents/
+│   └── openai.yaml            # Codex UI 元数据
+├── references/
+│   └── word-format-spec.md    # 完整排版规范
 ├── evaluate_skill.py          # Skill 评估工具
-└── word-format/
-    ├── SKILL.md               # 核心说明
-    ├── agents/
-    │   └── openai.yaml        # Codex UI 元数据
-    └── references/
-        └── word-format-spec.md # 完整排版规范
+└── README.md
 ```
 
 **文件说明：**
 
 | 文件 | 用途 |
 |------|------|
-| `word-format/SKILL.md` | Codex 触发和执行该技能时读取的核心说明 |
-| `word-format/references/word-format-spec.md` | 完整 Word 排版规范 |
-| `word-format/agents/openai.yaml` | Codex UI 中展示用的元数据 |
+| `SKILL.md` | Codex 触发和执行该技能时读取的核心说明 |
+| `references/word-format-spec.md` | 完整 Word 排版规范 |
+| `agents/openai.yaml` | Codex UI 中展示用的元数据 |
 | `evaluate_skill.py` | 基于 writing-skills 框架的评估工具 |
 
 ## 安装
 
-将整个 `word-format` 文件夹复制到 Codex skills 目录：
+仓库根目录就是 skill 目录，直接 clone 到 skills 目录即可，以后 `git pull` 就能更新：
 
 ```bash
-cp -R word-format ~/.codex/skills/word-format
+git clone https://github.com/Jonty-Zhang/word-format-skill.git ~/.agents/skills/word-format
 ```
+
+Claude Code 再加一个软链：
+
+```bash
+ln -s ../../.agents/skills/word-format ~/.claude/skills/word-format
+```
+
+只用 Codex 时，也可以 clone 到 `~/.codex/skills/word-format`。
 
 安装后，Codex 可以在相关 Word 排版任务中自动触发，也可以通过显式调用使用：
 
