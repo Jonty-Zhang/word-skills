@@ -456,7 +456,7 @@ class SkillEvaluator:
 
 
 def main():
-    skill_path = Path(__file__).parent / "word-format" / "SKILL.md"
+    skill_path = Path(__file__).parent / "SKILL.md"
     
     if not skill_path.exists():
         print(f"[X] Skill file not found: {skill_path}")
