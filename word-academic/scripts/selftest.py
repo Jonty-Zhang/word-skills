@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""word-paper 自测。
+"""word-academic 自测。
 
 1. 示例论文（examples/build_sample.py）检查结果必须是“未发现问题”；
 2. 直接读 XML 断言：附录 B 字体字号、编号、三线表、公式为 OMML、交叉引用、页码；
@@ -190,8 +190,79 @@ def guard_checks():
     return errs
 
 
+def pagination_checks(work):
+    """图表在页底放不下：插图要靠挪正文或缩图消掉大块空白；长表拆成“表×（续）”并重复表头。"""
+    import pagination
+    from PIL import Image
+    errs = []
+    png = os.path.join(work, "blank.png")
+    Image.new("RGB", (1500, 1000), "white").save(png, dpi=(300, 300))
+    line = "单行正文用于调整插图位置。"
+
+    def build(n, kind, follow="text", rows=70):
+        h.reset_counters()
+        d = Document()
+        h.setup_document(d)
+        h.add_heading(d, "测试")
+        for _ in range(n):
+            h.add_body(d, line)
+        if kind == "fig":
+            h.add_body(d, "见[[fig:a]]。")
+            h.add_figure(d, png, "测试插图", width_cm=14, key="a")
+        else:
+            h.add_body(d, "见[[tab:a]]。")
+            h.add_table(d, [["序号", "x/mm"]] + [[str(i), f"{i}.00"] for i in range(1, rows + 1)],
+                        caption="测试表格", key="a", note="测试表注")
+        if follow == "heading":
+            h.add_heading(d, "下一章")
+        for _ in range(6):
+            h.add_body(d, "后文。" + line * 6)
+        h.finalize(d, fix_gaps=False)
+        return d
+
+    def big_gaps(d):
+        lay = pagination._Layout(d)
+        return [e for e in lay.simulate(lay.blocks()) if e[2] > pagination.GAP_RATIO * lay.page_h]
+
+    moved = shrunk = 0
+    for follow in ("text", "heading"):
+        for n in range(4, 40):
+            d = build(n, "fig", follow)
+            before = big_gaps(d)
+            log = pagination.reduce_float_gaps(d)
+            if before and not log:
+                errs.append(f"{follow} n={n}：有大块留白却没有任何处理或说明")
+            if big_gaps(d) and not any("未自动处理" in x for x in log):
+                errs.append(f"{follow} n={n}：留白没消掉，也没记进日志：{log}")
+            if follow == "heading" and any("移到" in x for x in log):
+                errs.append(f"n={n}：后面紧接标题时不应挪正文（会挪进下一章）")
+            moved += any("移到" in x for x in log)
+            shrunk += any("缩小到" in x for x in log)
+    if not moved or not shrunk:
+        errs.append(f"分页用例没有覆盖挪正文（{moved}）和缩图（{shrunk}）两种处理")
+    d = build(10, "tab")
+    log = pagination.reduce_float_gaps(d)
+    texts = [p.text for p in d.paragraphs]
+    tables = d.tables
+    if "表1（续）" not in texts or len(tables) < 2:
+        errs.append(f"长表没有拆成续表：{log}")
+    else:
+        heads = [t.rows[0].cells[1].text for t in tables]
+        if any(x != "x/mm" for x in heads):
+            errs.append(f"续表没有重复表头：{heads}")
+        nums = [int(r.cells[0].text) for t in tables for r in t.rows[1:]]
+        if nums != list(range(1, 71)):
+            errs.append("拆表后数据行丢失或重复")
+        if "注：测试表注。" not in texts or texts.index("注：测试表注。") < texts.index("表1（续）"):
+            errs.append("表注没有跟在最后一段续表后面")
+    out = os.path.join(work, "pagination.docx")
+    d.save(out)
+    Document(out)
+    return errs
+
+
 def main():
-    work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-paper-selftest-")
+    work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-academic-selftest-")
     os.makedirs(work, exist_ok=True)
     failures = []
 
@@ -245,6 +316,7 @@ def main():
             failures.append(f"字体改坏后 FONT_SPEC 没报出：{frag}")
 
     failures += guard_checks()
+    failures += ["分页：" + e for e in pagination_checks(work)]
 
     print("工作目录：", work)
     if failures:
