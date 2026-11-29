@@ -18,6 +18,7 @@
 - **字号**：题名小二黑体，章标题四号黑体，节标题小四黑体，正文小四宋体、1.5 倍行距，摘要、图表、参考文献五号。全文最小五号。
 - **页码**：一律加，页脚居中。
 - **分页**：图表在本页放不下时，不让本页留大块空白。依次尝试略微缩图、把后文挪到图表前、长表拆成“表×（续）”，改动都会列出来。
+- **插图**：像人做的期刊插图，不像 AI 模板。四边坐标框、刻度朝内，曲线带不同符号，框图直角细黑线；配色由用户在黑白灰、灰色加一种主色、彩色（色盲友好）里选；不用彩色字、圆角框、阴影和彩色箭头注释。
 - **语言**：去掉“阐释”“聚焦”“……的生成逻辑”这类生硬的学术腔，检查脚本会提醒。
 - **检查**：`check_docx.py` 逐条对照条款报告问题。
 
@@ -28,10 +29,12 @@ SKILL.md                          流程、硬规则、自检、常见翻车
 references/wording.md             说人话、禁用表述、去 AI 味、自称与语气
 references/paper-spec.md          GB/T 7713.2—2022 编排规范（带条款号）
 references/fonts.md               课程论文版式的字体字号
+references/figure-style.md        自己画的统计图、框图怎么画（配色、样式、依据）
 references/front-matter.md        题名、作者、课程信息、摘要、关键词写法
 references/references-gbt7714.md  文献引用与参考文献表（GB/T 7714—2025）
 scripts/docx_helpers.py           生成论文的函数
 scripts/pagination.py             估算分页，处理图表换页留下的空白
+scripts/figure_style.py           matplotlib 作图样式：统计图、框图、流程图
 scripts/check_docx.py             成品检查
 scripts/fit_images.py             修正超尺寸、变形的图片
 scripts/selftest.py               自测
@@ -47,7 +50,7 @@ git clone https://github.com/Jonty-Zhang/word-paper-skill.git ~/.agents/skills/w
 ln -s ../../.agents/skills/word-paper ~/.claude/skills/word-paper
 ```
 
-依赖：Python 3、`python-docx`、`Pillow`、`lxml`，以及 [pandoc](https://pandoc.org)（用于生成可编辑公式）。
+依赖：Python 3、`python-docx`、`Pillow`、`lxml`，[pandoc](https://pandoc.org)（用于生成可编辑公式），以及作图用的 `matplotlib`、`numpy` 和一种宋体字体。
 
 ## 用法
 
