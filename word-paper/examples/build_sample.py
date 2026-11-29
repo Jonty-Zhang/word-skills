@@ -14,7 +14,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from docx import Document  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import docx_helpers as h  # noqa: E402
 
@@ -22,33 +21,18 @@ import docx_helpers as h  # noqa: E402
 SHARE = [17.8, 23.6, 27.8, 33.0]
 
 
-def _bar_png(path: str):
-    """柱状图：纵坐标标目“P/%”自下而上排，横坐标 1～4 对应大一至大四（见图注）。"""
-    W, H = 1600, 1000
-    im = Image.new("RGB", (W, H), "white")
-    d = ImageDraw.Draw(im)
-    font = ImageFont.load_default(size=44)
-    x0, y0, x1, y1 = 220, 860, 1500, 80
-    d.line([x0, y0, x1, y0], fill="black", width=4)
-    d.line([x0, y0, x0, y1], fill="black", width=4)
-    top = 40.0
-    for k in range(5):
-        v = k * 10
-        y = y0 - v / top * (y0 - y1)
-        d.line([x0 - 15, y, x0, y], fill="black", width=3)
-        d.text((x0 - 85, y - 25), str(v), fill="black", font=font)
-    bw = (x1 - x0) / len(SHARE)
-    for i, v in enumerate(SHARE):
-        cx = x0 + bw * (i + 0.5)
-        y = y0 - v / top * (y0 - y1)
-        d.rectangle([cx - bw * 0.25, y, cx + bw * 0.25, y0], fill=(90, 90, 90))
-        d.text((cx - 45, y - 60), f"{v:.1f}", fill="black", font=font)
-        d.text((cx - 12, y0 + 25), str(i + 1), fill="black", font=font)
-    label = Image.new("RGB", (140, 60), "white")
-    ImageDraw.Draw(label).text((10, 5), "P/%", fill="black", font=font)
-    label = label.rotate(90, expand=True)          # 逆时针转 90°：自下而上读
-    im.paste(label, (40, int((y0 + y1) / 2 - label.height / 2)))
-    im.save(path, dpi=(300, 300))
+def _bar_png(path: str, width_cm: float = 10):
+    """柱状图，按 references/figure-style.md：黑框灰柱、四边坐标框、刻度朝内、黑字，图里不写标题。"""
+    import figure_style as fs
+    fs.use(text_pt=10.5)
+    fig, ax = fs.figure(width_cm=width_cm, height_cm=6.2)
+    bars = ax.bar(range(4), SHARE, 0.5, **fs.bar_styles(2)[1])
+    ax.set_xticks(range(4), ["大一", "大二", "大三", "大四"])
+    ax.set_xlim(-0.6, 3.6)
+    ax.set_ylim(0, 40)
+    fs.axis_labels(ax, None, "比例/%")
+    fs.bar_values(ax, bars)
+    fs.save(fig, path)
 
 
 def build(out_dir: str) -> str:
@@ -107,8 +91,8 @@ def build(out_dir: str) -> str:
     h.add_heading(doc, "年级之间的差别", level=2)
     h.add_body(doc, "按年级看，每周阅读不足1 h的比例逐年升高（[[fig:share]]）：大一为17.8%，"
                     "到大四升到33.0%。")
-    h.add_figure(doc, png, "各年级每周课外阅读不足1 h的比例", width_cm=11, key="share",
-                 note="横坐标1～4依次为大一至大四")
+    h.add_figure(doc, png, "各年级每周课外阅读不足1 h的比例", width_cm=10, key="share",
+                 note="比例为该年级每周阅读不足1 h的人数占该年级有效问卷数的百分比")
     h.add_body(doc, "开放题里，大三、大四学生提到最多的原因是准备考研、实习和找工作，"
                     "不少人表示“想读，但整块的时间都被占了”。大一学生则更多提到手机和短视频占用了时间。"
                     "两类原因不同，改进的办法也不一样：前者需要把阅读拆进零碎时间，"
