@@ -14,38 +14,33 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from docx import Document  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import docx_helpers as h  # noqa: E402
 
 
-def _curve_png(path: str):
-    """画一张 RC 充电曲线示意图（τ = 22 ms）。坐标轴标目写成“量的符号/单位符号”，
-    排在坐标轴外侧居中；纵坐标标目自下而上排（5.4.4）。"""
-    W, H = 1800, 1100
-    im = Image.new("RGB", (W, H), "white")
-    d = ImageDraw.Draw(im)
-    font = ImageFont.load_default(size=44)
-    x0, y0, x1, y1 = 200, 950, 1700, 120
-    d.line([x0, y0, x1, y0], fill="black", width=4)
-    d.line([x0, y0, x0, y1], fill="black", width=4)
+def _curve_png(path: str, width_cm: float = 8):
+    """第3组参数的充电曲线：测量点 + 拟合曲线。按 references/figure-style.md：
+    黑线白底、四边坐标框、刻度朝内，标目“量/单位”、量符号斜体，图里不写标题。"""
     import math
-    pts = [(x0 + i * (x1 - x0) / 300, y0 - (y0 - y1 - 60) * (1 - math.exp(-i / 66))) for i in range(301)]
-    d.line(pts, fill="black", width=5)
-    for k in range(6):
-        x = x0 + k * (x1 - x0) / 5
-        d.line([x, y0, x, y0 + 15], fill="black", width=3)
-        d.text((x - 20, y0 + 25), str(k * 20), fill="black", font=font)
-    for k in range(6):
-        y = y0 - k * (y0 - y1 - 60) / 5
-        d.line([x0 - 15, y, x0, y], fill="black", width=3)
-        d.text((x0 - 90, y - 25), f"{k}", fill="black", font=font)
-    d.text(((x0 + x1) / 2 - 50, y0 + 85), "t/ms", fill="black", font=font)
-    label = Image.new("RGB", (160, 60), "white")
-    ImageDraw.Draw(label).text((10, 5), "U/V", fill="black", font=font)
-    label = label.rotate(90, expand=True)          # 逆时针转 90°：自下而上读
-    im.paste(label, (30, int((y0 + y1) / 2 - label.height / 2)))
-    im.save(path, dpi=(300, 300))
+    import figure_style as fs
+    fs.use(text_pt=9)
+    tau, u0 = 22.5, 5.0
+    ts = [2.5 * i for i in range(0, 41, 2)]
+    wiggle = [0.03, -0.02, 0.04, -0.03, 0.01, -0.04, 0.02, 0.03, -0.01, 0.02, -0.02,
+              0.01, -0.03, 0.02, 0.0, -0.01, 0.02, -0.02, 0.01, 0.0, -0.01]
+    meas = [u0 * (1 - math.exp(-t / tau)) + d for t, d in zip(ts, wiggle)]
+    fine = [i * 0.5 for i in range(0, 201)]
+    fit = [u0 * (1 - math.exp(-t / tau)) for t in fine]
+    fig, ax = fs.figure(width_cm=width_cm, height_cm=5.6)
+    st = fs.line_styles(2)
+    ax.plot(ts, meas, linestyle="none", marker="o", markerfacecolor="white", color="black", label="测量值",
+            zorder=3)
+    ax.plot(fine, fit, color="black", linestyle=st[0]["linestyle"], linewidth=st[0]["linewidth"], label="拟合曲线")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 5.5)
+    fs.axis_labels(ax, "$t$/ms", "$U$/V")
+    ax.legend(loc="lower right")
+    fs.save(fig, path)
 
 
 def build(out_dir: str) -> str:
@@ -107,7 +102,7 @@ def build(out_dir: str) -> str:
 
     h.add_heading(doc, "结果与讨论")
     h.add_body(doc, "第3组参数的充电曲线如[[fig:curve]]所示，各组拟合结果见[[tab:result]]。")
-    h.add_figure(doc, png, "第3组参数下电容电压的充电曲线", width_cm=11, key="curve")
+    h.add_figure(doc, png, "第3组参数下电容电压的充电曲线", width_cm=8, key="curve")
     h.add_table(doc, [["组别", "标称值/ms", "测量值/ms", "相对偏差/%", "R²"],
                       ["1", "10.0", "10.2", "2.0", "0.999 6"],
                       ["2", "20.0", "20.3", "1.5", "0.999 8"],
