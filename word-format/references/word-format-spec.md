@@ -456,6 +456,59 @@ def make_three_line(doc, table, header_rows=1):
 - 楷体
 - 五号
 
+### 自己画的图：像人做的图，不像 AI 模板
+
+自己用 matplotlib、Excel 等画的统计图、框图、流程图，按下面做。参考依据：CY/T 171—2019《学术出版规范 插图》、Nature 作图指南，以及中文期刊的图件要求。
+
+| AI 模板的样子 | 应该的样子 |
+|---|---|
+| 砖红配藏青等“设计感”配色，每组、每个框换一种颜色 | 用户选定的配色方案（见下），颜色只用来分组；曲线带不同符号（■●▲），黑白打印也分得清 |
+| 数值标签、注释文字跟柱子同色 | 图中文字一律黑色 |
+| 图上方加粗标题“(a) ××对比” | 图里不写标题；图号图题用题注放在图下，分图题“(a) ××”放在分图下方 |
+| 彩色“−28.6%”箭头注释、图底一段灰色说明 | 变化幅度写进正文，说明写进图注 |
+| 圆角框、浅色底、彩色边框、阴影、彩色箭头 | 直角框，0.75 磅黑线，白底黑字，黑色实心箭头；强调用加粗边框或虚线框 |
+| 只留左下两条轴，配点状网格线 | 四边封闭坐标框，刻度朝内，不画网格线 |
+| 图例带边框、底色 | 图例无边框，放在图内空白处 |
+| 纵轴写“数值”，两种单位共用一根轴 | 标目写“量的符号/单位”，如“$U$/V”，量符号斜体；单位不同就分成两幅分图 |
+
+其他要求：
+
+- 按印到纸上的宽度作图（单幅 8～12 cm），图中文字与表格内容同字号（五号），中文宋体，西文 Times New Roman。
+- 曲线 1 磅，坐标轴和框线 0.75 磅。
+- **配色由用户选**，作图前问一次，整篇文档统一：
+  - 黑白灰：黑线白底，柱子用白、浅灰、深灰、斜线填充，曲线靠线型区分。打印最清楚。
+  - 灰色加一种主色：要突出的那组用墨蓝 #0072B2，其余黑、灰。
+  - 彩色：色盲友好的 Okabe-Ito 色板 #0072B2、#D55E00、#009E73、#E69F00、#56B4E9、#CC79A7。
+  - 用户说过或模板有规定就不问；没法问时用黑白灰，交付时说明。
+  - 不管哪种：文字黑色，不用红配绿和彩虹色，曲线带不同符号。
+- 不用 3D、渐变、装饰图标、饼图。
+
+matplotlib 可以直接用这组设置：
+
+```python
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import rcParams
+
+rcParams.update({
+    "font.family": ["Times New Roman", "Songti SC"],   # Windows 上第二项换成 "SimSun"
+    "mathtext.fontset": "stix", "font.size": 10.5,
+    "axes.linewidth": 0.75, "axes.grid": False,
+    "axes.spines.top": True, "axes.spines.right": True,
+    "xtick.direction": "in", "ytick.direction": "in", "xtick.top": True, "ytick.right": True,
+    "lines.linewidth": 1.0, "lines.markersize": 4,
+    "axes.prop_cycle": matplotlib.cycler(color=["black"] * 4, linestyle=["-", "--", "-.", ":"]),
+    "patch.edgecolor": "black", "patch.force_edgecolor": True,
+    "legend.frameon": False,
+    "savefig.dpi": 600, "figure.constrained_layout.use": True,
+})
+fig, ax = plt.subplots(figsize=(12 / 2.54, 7.4 / 2.54))   # 宽 12 cm，插入 Word 时也设 12 cm
+ax.plot(t, u, marker="s", label="测量值")
+ax.set_xlabel("$t$/ms"); ax.set_ylabel("$U$/V"); ax.legend()
+fig.savefig("curve.png")
+```
+
 ---
 
 ## 题注与交叉引用
