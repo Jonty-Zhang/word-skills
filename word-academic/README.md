@@ -25,6 +25,7 @@
 - **参考文献**：GB/T 7714—2025 顺序编码制。正文是上标交叉引用，文献表小5号、悬挂缩进。
 - **字体字号**：严格按附录 B。题名小2号黑体，作者小4号楷体，摘要小5号仿宋，章标题小4号黑体，正文5号宋体，图表题小5号黑体。
 - **页码**：一律加，页脚居中。
+- **插图**：像人做的期刊插图，不像 AI 模板。四边坐标框、刻度朝内，曲线带不同符号，框图直角细黑线；配色由用户在黑白灰、灰色加一种主色、彩色（色盲友好）里选；按 CY/T 171—2019 标注标目和图例。
 - **分页**：图表在本页放不下时，不让本页留大块空白。依次尝试略微缩图、把后文挪到图表前、长表拆成“表×（续）”，改动都会列出来。
 - **检查**：`check_docx.py` 逐条对照条款报告问题，每条都标出条款号。
 
@@ -34,11 +35,13 @@
 SKILL.md                          流程、硬规则、自检、常见翻车
 references/paper-spec.md          GB/T 7713.2—2022 编排规范（带条款号）
 references/fonts.md               附录 B 字体字号表与落地取值
+references/figure-style.md        自己画的统计图、框图怎么画（配色、样式、依据）
 references/front-matter.md        题名、作者、摘要、关键词、英文部分写法
 references/references-gbt7714.md  文献引用与参考文献表（GB/T 7714—2025）
 references/wording.md             禁用表述、去 AI 味、学术论文的语气
 scripts/docx_helpers.py           生成论文的函数
 scripts/pagination.py             估算分页，处理图表换页留下的空白
+scripts/figure_style.py           matplotlib 作图样式：统计图、框图、流程图
 scripts/check_docx.py             成品检查
 scripts/fit_images.py             修正超尺寸、变形的图片
 scripts/selftest.py               自测
@@ -54,7 +57,7 @@ git clone https://github.com/Jonty-Zhang/word-academic-skill.git ~/.agents/skill
 ln -s ../../.agents/skills/word-academic ~/.claude/skills/word-academic
 ```
 
-依赖：Python 3、`python-docx`、`Pillow`、`lxml`，以及 [pandoc](https://pandoc.org)（用于生成可编辑公式）。
+依赖：Python 3、`python-docx`、`Pillow`、`lxml`，[pandoc](https://pandoc.org)（用于生成可编辑公式），以及作图用的 `matplotlib`、`numpy` 和一种宋体字体。
 
 ## 用法
 
