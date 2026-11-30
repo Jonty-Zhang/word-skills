@@ -86,7 +86,8 @@ Apply these defaults unless the user or template says otherwise:
 - Self-drawn charts and diagrams must look human-made, not like an AI template: black lines on white, gray or hatched fills, curves told apart by line style and markers, closed axis box with inward ticks and no gridlines, black text only, square-cornered boxes with thin black lines in diagrams. No colored text, rounded colored boxes, shadows, gradients, colored arrows or “−28.6%” call-outs, no title inside the figure, one unit per axis. The color scheme is the user's choice: ask once before drawing (black/white/gray, gray plus one accent color, or a low-saturation palette such as mist blue and apricot); never deep or navy blue, and bars always in soft, low-saturation fills; if you cannot ask, use black/white/gray and say so on delivery. See “自己画的图” in the spec.
 - Figure and table numbers are Word captions (SEQ fields) and in-text mentions such as “如图 3.2 所示” are cross-references (REF fields to `_Ref` bookmarks), never typed by hand. Theses, course papers, reviews and documents of 10+ pages number by chapter (图 3.16); lab reports and short documents number continuously (图 1). See the 题注与交叉引用 section of the spec.
 - References follow **GB/T 7714—2025** (in force since 2026-07-01, replacing the 2015 edition; follow 2015 only if the template requires it), numeric order: document-type codes mandatory except for standards, Western surnames with only the initial capitalized (Einstein A), access dates only for online resources, persistent identifiers (DOI/CSTR) last, half-width symbols. In-text citations are cross-references to the reference numbers (SEQ number + bookmark in the list, `REF` field in the text), superscript, merged as [1,3] or [2-4]; never hand-typed. The reference list has **no first-line indent and a 2-character hanging indent** with the number flush left and a tab stop at the hanging position, so continuation lines align with the entry text.
-- Equations as editable Word equations, not screenshots.
+- A full-document title always comes first: 黑体 小二 (18 pt), centered, not numbered, optionally followed by a subtitle and one info line (name, student ID, course) in 楷体 小四. Keep an existing title; if there is none, draft one of at most 25 characters and say so on delivery.
+- Equations are written in LaTeX and converted to editable Word equations (OMML, e.g. with pandoc), never screenshots and never plain text with font subscripts. This applies to inline expressions too: “ζ = R_Σ/R_cr ≈ 0.79” in a sentence must be an inline Word equation. See “用 LaTeX 生成 Word 公式” in the spec.
 
 ## Document-Type Handling
 
@@ -110,7 +111,8 @@ Keep original questions, data, calculations, code, and important conclusions int
 Before final delivery, check the document against `references/word-format-spec.md`, especially:
 
 - Page size, margins, fonts, heading levels, paragraph indentation, and line spacing.
-- Whether an extra full-document title was accidentally added.
+- Whether the document starts with a full-document title.
+- Whether every expression, including inline ones, is a Word equation rather than typed text or leftover LaTeX ($…$, \frac).
 - Whether every section's footer has a centered page number, and tables, figures, formulas and captions are visible and correctly placed.
 - Whether every paragraph inside a table has 0 spacing before and after.
 - Whether every table is a three-line table with single solid rules only — no double lines, cell spacing, built-in table styles or paragraph borders — and sensible width and column proportions.
@@ -123,7 +125,8 @@ Before final delivery, check the document against `references/word-format-spec.m
 
 | Mistake | Fix |
 |---------|-----|
-| Adding a full-document title | Do NOT add extra title unless user explicitly requests |
+| No full-document title; the document opens with “一、…” | Add a centered 黑体 小二 title at the top; keep the original title if there is one |
+| Inline formula typed as text with font subscripts (Word underlines it) | Write it in LaTeX and insert an inline Word equation (OMML) |
 | Using screenshots for tables/equations | Always use Word native tables and editable equations |
 | Full grid table (Table Grid) with vertical lines | Use a three-line table: only top/bottom 1.5 pt and header 0.75 pt rules |
 | Double-line table (double borders, cell spacing, or a built-in style's conditional formatting) | Rebuild with `make_three_line()`: Normal Table style, conditional formatting off, no cell spacing, single solid rules only |
