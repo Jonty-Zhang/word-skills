@@ -6,9 +6,9 @@
 2. 不要只给排版建议，必须实际生成 Word 文件。
 3. 如果是根据已有的文档进行排版，则不要改变原文的核心内容、段落逻辑和表达语气。
 4. 不要在正文中加入“根据用户要求”“AI 生成”“以下是整理后的内容”“这里插入图片”等过程性文字。
-5. 不需要额外添加全文大标题。
+5. 文档最前面一律有全文标题（见“全文标题”一节）。
 6. 如果原文已经有完整标题结构，应保留其结构并统一格式。
-7. 如果原文开头有明显的总标题，除非用户明确要求保留，否则不要单独设置为全文大标题。
+7. 如果原文开头有明显的总标题，把它设为全文标题；没有就按内容拟一个，交付时说明。
 8. 如果用户提供了学校模板、课程模板或老师要求，应优先遵守模板。
 
 ---
@@ -78,6 +78,44 @@ def add_page_number(doc, size_pt=10.5):
 
 3. 封面如存在，不显示页码。
 4. 不要因为页码导致正文、图片或表格错位。
+
+---
+
+## 全文标题
+
+文档最前面一律有全文标题。
+
+| 项目 | 格式 |
+|---|---|
+| 标题 | 黑体，小二（18 pt），居中，不加粗，不编号，段后 12 磅 |
+| 副标题（可选） | 另起一行，前加破折号“——”，黑体四号（14 pt），居中 |
+| 信息行（可选） | 姓名、学号、班级、课程、日期等，楷体小四（12 pt），居中，放在标题下 |
+
+- 原文开头已有总标题：保留原文字，按上表设成全文标题。
+- 原文没有标题：用户给了题目就用原题目；没给就按内容拟一个不超过 25 字的题目，交付时说明是拟的。
+- 全文标题不设大纲级别、不进目录，一级标题仍从“一、”开始。
+- 有封面或模板时按模板，标题不重复出现。
+
+python-docx 生成：
+
+```python
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
+from docx.shared import Pt
+
+def add_title(doc, title, info=None):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_after = Pt(4 if info else 12)
+    r = p.add_run(title)
+    r.font.name = "Times New Roman"; r.font.size = Pt(18); r.font.bold = False
+    r._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "黑体")
+    if info:
+        ip = doc.add_paragraph(); ip.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        ip.paragraph_format.space_after = Pt(12)
+        r = ip.add_run(info); r.font.size = Pt(12)
+        r._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "楷体")
+```
 
 ---
 
@@ -618,12 +656,12 @@ fig.savefig("curve.png")
 
 ## 公式格式
 
-所有公式必须为 Word 可编辑公式，不能是图片。
+所有公式必须为 Word 可编辑公式，不能是图片，也不能用普通文字拼。**一律用 LaTeX 写，转成 Word 公式（OMML）。**
 
 ### 公式要求
 
-1. 公式单独成行。
-2. 公式居中。
+1. 单独成行的公式居中；正文里夹着的式子（如“其中 ζ = R_Σ/R_cr ≈ 0.79”）也要是 Word 公式，不能用普通文字加字体下标拼，否则 Word 会画波浪线，字体、上下标位置都不对。
+2. 带等号、上下标、分式、根号、希腊字母的式子，哪怕很短（z = 1.96），都按公式处理。
 3. 公式中的变量、字母、数字使用 Times New Roman 或 Word 公式默认字体。
 4. 上标、下标、分式、根号、希腊字母等必须显示正确。
 5. 不得出现乱码、错位或符号缺失。
@@ -644,6 +682,35 @@ fig.savefig("curve.png")
 ```text
 由式（1）可得……
 ```
+
+### 用 LaTeX 生成 Word 公式
+
+pandoc 能把 LaTeX 转成 Word 公式（OMML），python-docx 再把它插进段落。单独成行的公式和正文里的行内式子用同一个函数：
+
+```python
+import copy, os, subprocess, tempfile, zipfile
+from docx.oxml import parse_xml
+
+M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+
+def latex_to_omml(latex):
+    with tempfile.TemporaryDirectory() as d:
+        src, out = os.path.join(d, "eq.md"), os.path.join(d, "eq.docx")
+        open(src, "w", encoding="utf-8").write(f"$${latex}$$\n")
+        subprocess.run(["pandoc", src, "-o", out], check=True)
+        xml = zipfile.ZipFile(out).read("word/document.xml")
+    return parse_xml(xml).find(f".//{{{M_NS}}}oMath")
+
+p = doc.add_paragraph()
+p.add_run("其中")
+p._p.append(latex_to_omml(r"\zeta = R_\Sigma / R_{\mathrm{cr}} \approx 0.79"))   # 行内公式
+p.add_run("。")
+```
+
+- 写 LaTeX 的 Python 字符串一律加 r 前缀，否则 `\tau`、`\approx` 会变成制表符、响铃符。
+- 描述性下标排正体：`R_{\mathrm{cr}}`、`U_{\mathrm{in}}`；变量下标（`x_i`）排斜体。
+- 单独成行的公式：段落设居中制表位和右对齐制表位，写成“\t公式\t（1）”，编号就在最右端。
+- 手头没有 pandoc 时，在 Word 里用“插入 → 公式 → LaTeX”输入，再切换成“专业型”。
 
 ---
 
@@ -752,7 +819,8 @@ fig.savefig("curve.png")
 3. 中文正文是否为宋体五号。
 4. 一级标题是否为宋体小三加粗。
 5. 二级标题是否为黑体小四不加粗。
-6. 是否没有额外添加全文大标题。
+6. 最前面是否有全文标题（黑体小二居中）。
+6a. 正文里的式子是否都是 Word 公式，没有手打的式子和 LaTeX 残留（$…$、\frac）。
 7. 重点内容是否使用浅蓝色。
 8. 重点内容是否未加粗。
 9. 重点标注是否不超过全文 20%。
