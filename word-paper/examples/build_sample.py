@@ -71,7 +71,8 @@ def build(out_dir: str) -> str:
     h.add_equation(doc, r"n=\frac{z^{2}p(1-p)}{e^{2}}", key="n")
     h.add_where(doc, [("n", "样本量"), ("z", "置信水平对应的标准正态分位数"),
                       ("p", "总体比例的估计值"), ("e", "允许误差")])
-    h.add_body(doc, "取[[var:z]]=1.96、[[var:p]]=0.5、[[var:e]]=0.05，由[[eq:n]]得[[var:n]]≈385。实际发放问卷450份，"
+    h.add_body(doc, r"取[[math:z=1.96]]、[[math:p=0.5]]、[[math:e=0.05]]，由[[eq:n]]得[[math:n\approx 385]]。"
+                    "实际发放问卷450份，"
                     "收回有效问卷412份，满足样本量要求。")
     h.add_heading(doc, "数据处理", level=2)
     h.add_body(doc, "问卷数据按年级分组统计人数和比例，比例保留1位小数。"
