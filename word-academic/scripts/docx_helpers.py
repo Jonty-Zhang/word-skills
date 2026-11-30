@@ -452,14 +452,16 @@ def add_appendix(doc, title: str, letter: str | None = None):
 
 # ---------- 正文 ----------
 
-_MARK_RE = re.compile(r"\[\[(fig|tab|eq|cite|cite-text|var):([^\]]+)\]\]")
+_MARK_RE = re.compile(r"\[\[(fig|tab|eq|cite|cite-text|var|math):(.+?)\]\](?!\])")
 
 
 def add_body(doc, text: str, first_chars: float = 2):
-    """正文段落（5号宋体，首行缩进 2 字符）。可写交叉引用标记：
+    r"""正文段落（5号宋体，首行缩进 2 字符）。可写交叉引用标记：
     [[fig:key]] → 图1；[[tab:key]] → 表1；[[eq:key]] → 式(1)；
     [[cite:a,b]] → 上标 [1,2]；[[cite-text:a]] → 不上标的 [1]（“文献[1]指出”）；
-    [[var:z]] → 斜体的量符号 z（GB/T 3102.11：变量、量的符号排斜体）；[[var:U_0]] → U 斜体、下标 0 正体。"""
+    [[var:z]] → 斜体的量符号 z（GB/T 3102.11：变量、量的符号排斜体）；[[var:U_0]] → U 斜体、下标 0 正体；
+    [[math:LaTeX]] → 行内 Word 公式（pandoc 把 LaTeX 转成 OMML），如 [[math:\zeta = R_\Sigma / R_{\mathrm{cr}} \approx 0.79]]。
+    带等号、上下标、分式、希腊字母的式子一律用 [[math:…]]，不要用普通文字拼。"""
     role = "app_text" if _state["appendix"] else "body"
     p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=first_chars, line=BODY_LINE, size_pt=ROLES[role][1])
     pos = 0
@@ -467,7 +469,9 @@ def add_body(doc, text: str, first_chars: float = 2):
         if m.start() > pos:
             add_text(p, text[pos:m.start()], role)
         kind, val = m.group(1), m.group(2).strip()
-        if kind == "var":
+        if kind == "math":
+            p._p.append(latex_to_omml(m.group(2).strip()))
+        elif kind == "var":
             main, _, sub = m.group(2).partition("_")
             add_text(p, main, role, italic=True)
             if sub:
@@ -885,6 +889,10 @@ M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
 def latex_to_omml(latex: str):
     """用 pandoc 把 LaTeX 转成 Word 可编辑公式（OMML）。需要本机装有 pandoc。"""
+    bad = [c for c in latex if c in "\t\a\b\f\v\r" or ord(c) < 32 and c != "\n"]
+    if bad:
+        raise ValueError("LaTeX 里有控制字符 %r，多半是 Python 字符串没加 r 前缀（\\tau 变成了制表符、"
+                         "\\approx 变成了响铃符）。写成 r\"…\"：%r" % (bad, latex))
     cache = _state["omml_cache"]
     if latex in cache:
         return copy.deepcopy(cache[latex])
@@ -936,17 +944,23 @@ def add_equation(doc, latex: str, key: str | None = None, numbered: bool = True)
     return p, None
 
 
+def _symbol_latex(sym: str) -> str:
+    """“U_0”“R_in”“τ'” → LaTeX：主符号照写（排斜体），下标排正体（\mathrm）。已是 LaTeX（含 \ 或 {）的原样返回。"""
+    if "\\" in sym or "{" in sym:
+        return sym
+    main, _, sub = sym.partition("_")
+    return f"{main}_{{\\mathrm{{{sub}}}}}" if sub else main
+
+
 def add_where(doc, symbols: Sequence[tuple[str, str]]):
-    """数学式下方的符号说明（5.7.2）：“式中：v 为……，l 为……。”符号排斜体；“v_0”的下标排正体。"""
+    """数学式下方的符号说明（5.7.2）：“式中：v 为……，l 为……。”
+    符号用 Word 公式（与式子里的字体一致）：主符号斜体，“v_0”“R_in”的下标正体；也可以直接给 LaTeX，如 r"\bar{v}"。"""
     p = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, first_chars=2, line=BODY_LINE)
     add_text(p, "式中：", "body")
     for i, (sym, desc) in enumerate(symbols):
         if i:
             add_text(p, "，", "body")
-        main, _, sub = sym.partition("_")
-        set_run_font(p.add_run(main), ROLES["body"][0], ROLES["body"][1], italic=True)
-        if sub:
-            set_run_font(p.add_run(sub), ROLES["body"][0], ROLES["body"][1], italic=False, subscript=True)
+        p._p.append(latex_to_omml(_symbol_latex(sym.strip())))
         add_text(p, f" 为{desc.rstrip('。；，')}", "body")
     add_text(p, "。", "body")
     return p
