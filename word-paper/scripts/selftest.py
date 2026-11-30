@@ -107,17 +107,20 @@ def xml_checks(path):
     eq_nums = [t.strip().split("\t")[-1] for t in texts if t.strip().endswith(")") and "\t" in t]
     if eq_nums != ["(1)"]:
         errs.append(f"公式编号不对：{eq_nums}")
-    if len(list(d.element.body.iter(M + "oMath"))) != 1:
+    if len(list(d.element.body.iter(M + "oMath"))) != 1 + 4 + 4:     # 1 个独立公式 + 4 个行内 + 式中 4 个符号
         errs.append("公式不是 OMML 可编辑公式")
     body_txt = "\n".join(texts)
-    for frag in ("样本量按式(1)估算", "由式(1)得n≈385", "分布见表1", "逐年升高（图1）"):
+    for frag in ("样本量按式(1)估算", "由式(1)得", "分布见表1", "逐年升高（图1）"):
         if frag not in body_txt:
             errs.append(f"交叉引用显示不对，缺“{frag}”")
-    var_p = first(lambda t: t.startswith("取z=1.96"))
-    if not any(r.text == "z" and r.font.italic for r in var_p.runs):
-        errs.append("[[var:z]] 没有排成斜体")
-    if "式中：n 为样本量" not in body_txt:
-        errs.append("“式中：”说明格式不对")
+    math_p = first(lambda t: t.startswith("取") and "由式(1)得" in t)
+    if len(math_p._p.findall(M + "oMath")) != 4:
+        errs.append("“取 z=1.96……”里的 4 个式子应是行内 Word 公式（[[math:…]]）")
+    if any(ch in math_p.text for ch in "=≈"):
+        errs.append("行内式子漏成了普通文字")
+    where = first(lambda t: t.startswith("式中：") and "样本量" in t)
+    if "为样本量" not in where.text or len(where._p.findall(M + "oMath")) != 4:
+        errs.append("“式中：”说明格式不对：4 个符号应是 Word 公式")
     if not h.has_page_numbers(d):
         errs.append("没有页码")
     for tbl in d.element.body.iter(W + "tbl"):
@@ -144,6 +147,10 @@ def build_bad1(path):
     d.add_paragraph("Abstract: A method is proposed.")
     d.add_heading("1 引言", 1)
     d.add_paragraph("实验温度为25℃，转速3000rpm，耗时3千5百秒，长度10~20 mm,误差较小;详见公式1。")
+    mp = d.add_paragraph("由此得 ζ = R")
+    sub = mp.add_run("Σ")
+    sub.font.subscript = True
+    mp.add_run(" ≈ 0.79，代入 $\\tau=RC$ 可得。")
     d.add_paragraph("既有研究多从制度视角阐释其兴起机制，较少聚焦个体的决策逻辑。")
     d.add_heading("一、实验方法", 1)
     d.add_heading("3　结果与分析。", 1)
@@ -348,7 +355,7 @@ def main():
     print("---- 违规论文 1 ----\n" + out)
     for c in ("TITLE_LEN", "ABSTRACT", "KEYWORDS", "ENGLISH", "HEADING_FORMAT", "HEADING_SEQ", "FONT_SPEC",
               "CAPTION_FORMAT", "TABLE_CAPTION_POS", "TABLE_CELL", "NOTE_END", "UNIT", "NUMBER", "PUNCT",
-              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "STIFF_STYLE"):
+              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "MATH_TEXT", "STIFF_STYLE"):
         if f"[{c}]" not in out:
             failures.append(f"违规论文 1 没查出 {c}")
     for frag in ("摘要中不应含有", "关键词 2 个", "用“；”分隔", "编号后应空 1 个汉字", "阿拉伯数字分级",
