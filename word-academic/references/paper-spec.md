@@ -169,9 +169,13 @@ n　结论
   - 避免多于 1 层的上下标。
   - 避免多于 2 行的表示形式。
 - **引用**：正文写作“式(1)”，不写“公式1”“式1”。
-- **实现**：
-  - 一律用 Word 可编辑公式（OMML），不用图片。
-  - `add_equation` 用 pandoc 把 LaTeX 转成 OMML。
+- **实现**：**所有式子都用 LaTeX 写，转成 Word 可编辑公式（OMML）**，不用图片，也不用普通文字拼。
+  - 另行居中的式子：`add_equation(doc, r"…", key=…)`，pandoc 把 LaTeX 转成 OMML。
+  - 串文排的式子（正文里夹着的）：`add_body` 里写 `[[math:LaTeX]]`，如 `[[math:\zeta = R_\Sigma / R_{\mathrm{cr}} \approx 0.79]]`、`[[math:z=1.96]]`。带等号、上下标、分式、根号、希腊字母的，哪怕很短也这样写。
+  - “式中：”的符号由 `add_where` 生成 Word 公式，主符号斜体、描述性下标正体。
+  - 只提到单个量符号、没有运算时（“电压 U”），可以用 `[[var:U]]` 排斜体。
+  - 写 LaTeX 的 Python 字符串一律加 r 前缀，否则 \tau、\approx 会变成制表符、响铃符；`latex_to_omml` 遇到这种情况会直接报错。
+  - 手打的式子（“ζ = RΣ/Rcr ≈ 0.79”，普通文字加字体下标）和 LaTeX 残留（$…$、\frac）由 `check_docx.py` 的 `MATH_TEXT` 查出。
 
 ---
 
