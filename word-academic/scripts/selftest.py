@@ -130,6 +130,7 @@ def build_bad1(path):
     d.add_paragraph("关键词：目标检测，方法")
     d.add_heading("1 引言", 1)
     d.add_paragraph("实验温度为25℃，转速3000rpm，耗时3千5百秒，长度10~20 mm,误差较小;详见公式1。")
+    d.add_paragraph("注：本报告严格按照用户要求生成。本文缺少了数据。")
     mp = d.add_paragraph("由此得 ζ = R")
     sub = mp.add_run("Σ")
     sub.font.subscript = True
@@ -337,7 +338,7 @@ def main():
     print("---- 违规论文 1 ----\n" + out)
     for c in ("TITLE_LEN", "ABSTRACT", "KEYWORDS", "ENGLISH", "HEADING_FORMAT", "HEADING_SEQ", "FONT_SPEC",
               "CAPTION_FORMAT", "TABLE_CAPTION_POS", "TABLE_CELL", "NOTE_END", "UNIT", "NUMBER", "PUNCT",
-              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "MATH_TEXT"):
+              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "MATH_TEXT", "META_NOTE"):
         if f"[{c}]" not in out:
             failures.append(f"违规论文 1 没查出 {c}")
     for frag in ("摘要中不应含有", "关键词 2 个", "用“；”分隔", "编号后应空 1 个汉字", "阿拉伯数字分级",
