@@ -147,6 +147,7 @@ def build_bad1(path):
     d.add_paragraph("Abstract: A method is proposed.")
     d.add_heading("1 引言", 1)
     d.add_paragraph("实验温度为25℃，转速3000rpm，耗时3千5百秒，长度10~20 mm,误差较小;详见公式1。")
+    d.add_paragraph("注：本报告严格按照用户要求生成。本文缺少了数据。")
     mp = d.add_paragraph("由此得 ζ = R")
     sub = mp.add_run("Σ")
     sub.font.subscript = True
@@ -337,6 +338,57 @@ def figure_style_checks(work):
     fs.use()
     return ["作图样式：" + e for e in errs]
 
+def front_matter_checks(work):
+    """封面、目录、页码起始：分节正确，封面目录不显示页码、正文从 1 起，目录条目带页码，打开时更新域。"""
+    from docx.oxml.ns import qn as _qn
+    errs = []
+    expect = {"body": (True, True, ["-", "-", "P@1"]), "toc": (True, True, ["-", "P@1", "P"]),
+              "cover": (True, False, ["P", "P"])}
+    for mode, (cover, toc, want) in expect.items():
+        h.reset_counters()
+        d = Document()
+        h.setup_document(d)
+        if cover:
+            h.add_cover(d, "测试题目", [("课程名称", "测试课程"), ("姓名", "张三"), ("学号", "2023012345")],
+                        school="某某大学", doc_type="实验报告", date="2026 年 12 月")
+        if toc:
+            h.add_toc(d)
+        h.page_numbers_from(d, mode)
+        for k in range(3):
+            h.add_heading(d, ["引言", "调查方法", "结论"][k], 1)
+            h.add_body(d, "正文段落。" * 40)
+        h.finalize(d)
+        out = os.path.join(work, f"front_{mode}.docx")
+        d.save(out)
+        d = Document(out)
+        got = []
+        for s in d.sections:
+            instr = "".join(x.text or "" for x in s.footer._element.iter(_qn("w:instrText")))
+            pg = s._sectPr.find(_qn("w:pgNumType"))
+            got.append(("P" if "PAGE" in instr else "-") + ("" if pg is None else "@" + pg.get(_qn("w:start"))))
+        if got != want:
+            errs.append(f"{mode}：各节页码 {got}，应为 {want}")
+        if toc:
+            entries = [p.text for p in d.paragraphs if p.style.name.startswith("toc")]
+            if len(entries) != 3 or not all(e.split("\t")[-1].isdigit() for e in entries):
+                errs.append(f"{mode}：目录条目不对：{entries}")
+            if d.settings.element.find(_qn("w:updateFields")) is None:
+                errs.append(f"{mode}：没有设置打开时更新域")
+            instr = "".join(x.text or "" for x in d.element.body.iter(_qn("w:instrText")))
+            if "TOC \\o" not in instr:
+                errs.append(f"{mode}：目录不是 TOC 域")
+    h.reset_counters()
+    d = Document()
+    h.setup_document(d)
+    h.add_body(d, "先写了正文。")
+    try:
+        h.add_cover(d, "题目")
+        errs.append("正文之后加封面没有报错")
+    except ValueError:
+        pass
+    return ["封面目录：" + e for e in errs]
+
+
 def main():
     work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-paper-selftest-")
     os.makedirs(work, exist_ok=True)
@@ -355,7 +407,7 @@ def main():
     print("---- 违规论文 1 ----\n" + out)
     for c in ("TITLE_LEN", "ABSTRACT", "KEYWORDS", "ENGLISH", "HEADING_FORMAT", "HEADING_SEQ", "FONT_SPEC",
               "CAPTION_FORMAT", "TABLE_CAPTION_POS", "TABLE_CELL", "NOTE_END", "UNIT", "NUMBER", "PUNCT",
-              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "MATH_TEXT", "STIFF_STYLE"):
+              "EQ_REF", "TABLE_NOT_3LINE", "PAGE_NUMBER", "STRUCTURE", "MATH_TEXT", "META_NOTE", "STIFF_STYLE"):
         if f"[{c}]" not in out:
             failures.append(f"违规论文 1 没查出 {c}")
     for frag in ("摘要中不应含有", "关键词 2 个", "用“；”分隔", "编号后应空 1 个汉字", "阿拉伯数字分级",
@@ -394,6 +446,7 @@ def main():
     failures += guard_checks()
     failures += ["分页：" + e for e in pagination_checks(work)]
     failures += figure_style_checks(work)
+    failures += front_matter_checks(work)
 
     print("工作目录：", work)
     if failures:
