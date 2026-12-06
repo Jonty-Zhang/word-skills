@@ -690,6 +690,44 @@ def add_references(doc, entries, heading: str = "参考文献", page_break: bool
     return order
 
 
+# ---------- 封面、目录、页码起始（见 front_matter.py） ----------
+
+def _fm():
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import front_matter
+    return front_matter
+
+
+def _no_content_yet(doc, what):
+    if any(p.text.strip() for p in doc.paragraphs) and not _fm().has_front_matter(doc):
+        raise ValueError(f"{what}要放在文档最前面：setup_document 之后先调用它，再写正文")
+
+
+def add_cover(doc, title: str, fields=(), *, school: str | None = None, doc_type: str | None = None,
+              date: str | None = None):
+    """封面（单独一页）：学校名、文档类别（如“实验报告”“课程论文”）、题目、信息栏、日期，都可选，题目必填。
+    fields 如 [("课程名称", "大学物理实验"), ("姓名", "张三"), ("学号", "2023012345")]，没有的项不写，
+    不写“待填写”。要不要封面先问用户；用户给了模板就按模板。"""
+    _no_content_yet(doc, "封面")
+    _fm().add_cover(doc, title, fields, school=school, doc_type=doc_type, date=date)
+
+
+def add_toc(doc, title: str = "目录", levels: int = 3):
+    """Word 自动目录（单独一页），条目在 finalize 时按正文标题填好；Word 打开时提示更新域，选“是”后页码准确。
+    要不要目录先问用户。"""
+    _no_content_yet(doc, "目录")
+    _fm().add_toc(doc, title=title, levels=levels, entry_pt=12)
+
+
+def page_numbers_from(doc, where: str = "body"):
+    """页码从哪页开始编（问用户）：body 正文第一页为 1（封面、目录不显示页码，默认）；
+    toc 从目录页起编；cover 从封面起编。"""
+    _fm().page_numbers_from(doc, where)
+
+
 def has_page_numbers(doc) -> bool:
     """页眉或页脚里是否已有 PAGE 域。"""
     for sec in doc.sections:
@@ -709,7 +747,8 @@ def finalize(doc, page_numbers: bool = True, fix_gaps: bool = True):
     页码：文档还没有页码时，自动在页脚居中加上（五号）。
     fix_gaps：估算分页，图表放不下时不让上一页留大块空白（缩图、挪正文、短表改为允许跨页，见 pagination.py）。
     改动记在 layout_log() 里并打印出来，交付时要告诉用户。"""
-    if page_numbers and not has_page_numbers(doc):
+    has_fm = _fm().has_front_matter(doc)
+    if page_numbers and not has_fm and not has_page_numbers(doc):
         add_page_number_footer(doc)
     _state["layout_log"] = []
     if fix_gaps:
@@ -721,6 +760,8 @@ def finalize(doc, page_numbers: bool = True, fix_gaps: bool = True):
         _state["layout_log"] = pagination.reduce_float_gaps(doc, split_mode="flow")   # 报告不加“续表”字样
         for line in _state["layout_log"]:
             print("[分页]", line)
+    if has_fm:
+        _fm().finish(doc, _page_field if page_numbers else None)
     missing = []
     for it in doc.element.body.iter(qn("w:instrText")):
         txt = it.text or ""
@@ -1172,20 +1213,25 @@ def add_page_break(doc):
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
 
+def _page_field(p, size_pt: float = 10.5):
+    """在段落 p 里写一个 PAGE 域（宋体五号）。"""
+    run = p.add_run()
+    set_run_font(run, BODY_CN, BODY_EN, size_pt)
+    for tag, text in (("begin", None), (None, "PAGE"), ("end", None)):
+        if tag:
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), tag)
+        else:
+            el = OxmlElement("w:instrText")
+            el.set(qn("xml:space"), "preserve")
+            el.text = text
+        run._element.append(el)
+
+
 def add_page_number_footer(doc, size_pt: float = 10.5):
     """页脚居中页码（PAGE 域）。"""
     for section in doc.sections:
         footer = section.footer
         p = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run = p.add_run()
-        set_run_font(run, BODY_CN, BODY_EN, size_pt)
-        for tag, text in (("begin", None), (None, "PAGE"), ("end", None)):
-            if tag:
-                el = OxmlElement("w:fldChar")
-                el.set(qn("w:fldCharType"), tag)
-            else:
-                el = OxmlElement("w:instrText")
-                el.set(qn("xml:space"), "preserve")
-                el.text = text
-            run._element.append(el)
+        _page_field(p, size_pt)
