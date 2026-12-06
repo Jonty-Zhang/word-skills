@@ -58,6 +58,7 @@ description: Use when writing, formatting or checking a rigorous Chinese academi
 | 页面 | A4，四边 2.5 cm；**页码一律加**，页脚居中，小5号 |
 | 分页 | 图表放不下时不让上一页留大块空白：`finalize` 估算分页，按需缩图、把后文挪到图表前、长表拆成“表×（续）”（5.5.5） |
 | 语言 | 规范汉字，GB/T 15834 标点；自称“本文”；不出现“按照要求”“以下是”等元话语；缺点只在结论末尾写一次（`wording.md`） |
+| 严禁小字备注 | “注：本报告严格按照用户要求生成”“本文缺少了数据”“（以上为模拟数据）”这类交代生成过程、缺什么的备注，正文、图表下、页脚、文末都不许有；缺的东西写进交付说明（`wording.md` 一、5；`META_NOTE` 会查） |
 
 ## 2. 流程
 
@@ -118,6 +119,7 @@ description: Use when writing, formatting or checking a rigorous Chinese academi
 - [ ] 自己画的图按 `figure-style.md` 第七节自查过：无标题、黑字、四边框、无彩色装饰
 - [ ] 公式可编辑、编号右对齐、有“式中：”说明，正文写“式(1)”；正文里的式子也是 Word 公式，`MATH_TEXT` 无提醒
 - [ ] 数值与单位间有空格，有效数字写全，范围用“～”
+- [ ] 每条参考文献都联网核实过（作者、题名、刊名、年卷期页、DOI），核实不了的没引用（`references-gbt7714.md`）
 - [ ] 参考文献 GB/T 7714—2025，正文引用是交叉引用，每条都被引用
 - [ ] 字体字号与附录 B 一致（`FONT_SPEC` 无错误），没有小于 9 pt 的字
 - [ ] 有页码
