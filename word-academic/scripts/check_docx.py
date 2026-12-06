@@ -42,6 +42,7 @@
   AI_WORD         AI 味词汇超过阈值
   FLAW_SPREAD     缺点表述分散在多个章节
   MATH_TEXT       正文里手打的式子或 LaTeX 残留，应是 Word 公式（[[math:…]]）
+  META_NOTE       “注：本报告严格按照用户要求生成”“本报告缺少了数据”这类备注
   PRONOUN_MIX     自称混用（笔者/本文 与 我 混用）
   READER_ADDRESS  正文对读者说“您”
   EMPTY_PARAS     连续空段
@@ -564,6 +565,12 @@ def check_tables(doc, rep):
         rep.warn("TABLE_SPACING", f"表格内有 {spacing_hits} 个段落带段前/段后间距（含继承自 Normal 样式的），应为 0")
 
 
+def _is_toc_entry(p_el) -> bool:
+    """目录条目（toc 1/2/3 样式）：长得像标题，但不是标题。"""
+    ppr = p_el.find(qn("w:pPr"))
+    ps = ppr.find(qn("w:pStyle")) if ppr is not None else None
+    return ps is not None and (ps.get(qn("w:val")) or "").lower().startswith("toc")
+
 def check_outline(doc, rep):
     styles_el = doc.styles.element
     paras = [p for p in doc.element.body.iter(qn("w:p")) if not in_table(p)]
@@ -572,7 +579,7 @@ def check_outline(doc, rep):
     skips = []
     for i, p in enumerate(paras):
         t = para_text(p).strip()
-        if not t:
+        if not t or _is_toc_entry(p):
             continue
         lvl = para_outline(p, styles_el)
         if lvl is not None:
@@ -1117,6 +1124,49 @@ def check_math_text(doc, rep):
     if plain or scripts:
         ex = plain[:6] + [f"“{s}…”里有字母上下标" for s in scripts[:3]]
         rep.warn("MATH_TEXT", f"正文里有手打的式子，应改成 Word 公式（LaTeX 转 OMML，helpers 里写 [[math:…]]）：{ex}")
+
+
+# ---------- 小字备注：交代生成过程、缺了什么的句子 ----------
+
+META_NOTE_HARD = [re.compile(p) for p in (
+    r"(?:^|[（(【\[])\s*(?:注|备注|说明|提示|声明|附注)\s*[：:].{0,40}?(?:用户|要求|生成|AI|人工智能|模型|缺少|缺失|未提供|没有提供|暂无|模拟数据|虚构|示例数据|仅供参考|待补)",
+    r"严格(?:按照|遵照|依照|根据).{0,12}(?:要求|规范|格式|标准|模板).{0,6}(?:生成|撰写|编写|排版|完成|制作)",
+    r"本(?:报告|文|文档|论文|作业)(?:由|系|是|已)?.{0,8}(?:自动)?生成",
+    r"免责声明|仅供学习参考|如有错误(?:请|敬请)指正",
+    # 泛泛地说“缺了数据”，说不出缺什么：“本报告缺少了数据”“本文缺少相关数据”
+    r"本(?:报告|文|文档|论文|作业).{0,6}(?:缺少|缺失|没有提供|未提供|没有|暂无)(?:了|相关|部分|实验|所需|必要的)?(?:的)?(?:数据|资料|材料|信息)(?=[。，；！）)]|$)",
+)]
+META_NOTE_SOFT = [re.compile(p) for p in (
+    r"本(?:报告|文|文档|论文|作业).{0,12}(?:缺少|缺失|没有|未提供|暂无).{0,8}(?:数据|资料|材料|信息)",
+    r"(?:数据|结果|数值)(?:均)?(?:为|是|系)(?:模拟|虚构|假设|示例|编造)",
+    r"仅供参考",
+)]
+
+
+def check_meta_notes(doc, rep):
+    """小字注释、备注、声明（“注：本报告严格按照用户要求生成”“本报告缺少了数据”）一律不许出现。"""
+    hard, soft = [], []
+    for p in doc.element.body.iter(qn("w:p")):
+        if is_code_like(p):
+            continue
+        t = para_text(p).strip()
+        if not t:
+            continue
+        for rx in META_NOTE_HARD:
+            m = rx.search(t)
+            if m:
+                hard.append(t[max(0, m.start() - 2):m.end() + 6])
+                break
+        else:
+            for rx in META_NOTE_SOFT:
+                m = rx.search(t)
+                if m:
+                    soft.append(t[max(0, m.start() - 2):m.end() + 6])
+                    break
+    if hard:
+        rep.error("META_NOTE", f"交代生成过程、缺什么的备注不许出现在文档里，挪到交付说明：{hard[:5]}")
+    if soft:
+        rep.warn("META_NOTE", f"像是在交代缺数据或数据来源的备注，确认是不是正文需要的局限说明：{soft[:5]}")
 
 
 def check_layout(doc, rep):
@@ -1690,6 +1740,7 @@ def main(argv=None):
     check_images(doc, rep, text_w, args.max_fig_width, args.max_fig_height, args.min_dpi)
     check_text(doc, rep)
     check_math_text(doc, rep)
+    check_meta_notes(doc, rep)
     check_tables(doc, rep)
     check_outline(doc, rep)
     check_captions(doc, rep)
