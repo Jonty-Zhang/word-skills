@@ -56,6 +56,8 @@ def build_bad(path, big_png, small_png):
     doc.add_paragraph().add_run().add_picture(small_png, width=Cm(12))
     doc.add_paragraph("图 1 小图")
     doc.add_paragraph("如图 3 所示，数据见表 1。")
+    doc.add_paragraph("注：本报告严格按照用户要求生成。")
+    doc.add_paragraph("本报告缺少了数据。")
     mp = doc.add_paragraph("由此得 ζ = R")
     sub = mp.add_run("Σ")
     sub.font.subscript = True
@@ -523,6 +525,57 @@ def math_title_checks(path):
     return errs
 
 
+def front_matter_checks(work):
+    """封面、目录、页码起始：分节正确，封面目录不显示页码、正文从 1 起，目录条目带页码，打开时更新域。"""
+    from docx.oxml.ns import qn as _qn
+    errs = []
+    expect = {"body": (True, True, ["-", "-", "P@1"]), "toc": (True, True, ["-", "P@1", "P"]),
+              "cover": (True, False, ["P", "P"])}
+    for mode, (cover, toc, want) in expect.items():
+        h.reset_counters()
+        d = Document()
+        h.setup_document(d)
+        if cover:
+            h.add_cover(d, "测试题目", [("课程名称", "测试课程"), ("姓名", "张三"), ("学号", "2023012345")],
+                        school="某某大学", doc_type="实验报告", date="2026 年 12 月")
+        if toc:
+            h.add_toc(d)
+        h.page_numbers_from(d, mode)
+        for k in range(3):
+            h.add_heading(d, ["一、实验目的", "二、实验原理", "三、实验总结"][k], 1)
+            h.add_body(d, "正文段落。" * 40)
+        h.finalize(d)
+        out = os.path.join(work, f"front_{mode}.docx")
+        d.save(out)
+        d = Document(out)
+        got = []
+        for s in d.sections:
+            instr = "".join(x.text or "" for x in s.footer._element.iter(_qn("w:instrText")))
+            pg = s._sectPr.find(_qn("w:pgNumType"))
+            got.append(("P" if "PAGE" in instr else "-") + ("" if pg is None else "@" + pg.get(_qn("w:start"))))
+        if got != want:
+            errs.append(f"{mode}：各节页码 {got}，应为 {want}")
+        if toc:
+            entries = [p.text for p in d.paragraphs if p.style.name.startswith("toc")]
+            if len(entries) != 3 or not all(e.split("\t")[-1].isdigit() for e in entries):
+                errs.append(f"{mode}：目录条目不对：{entries}")
+            if d.settings.element.find(_qn("w:updateFields")) is None:
+                errs.append(f"{mode}：没有设置打开时更新域")
+            instr = "".join(x.text or "" for x in d.element.body.iter(_qn("w:instrText")))
+            if "TOC \\o" not in instr:
+                errs.append(f"{mode}：目录不是 TOC 域")
+    h.reset_counters()
+    d = Document()
+    h.setup_document(d)
+    h.add_body(d, "先写了正文。")
+    try:
+        h.add_cover(d, "题目")
+        errs.append("正文之后加封面没有报错")
+    except ValueError:
+        pass
+    return ["封面目录：" + e for e in errs]
+
+
 def main():
     work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-report-selftest-")
     os.makedirs(work, exist_ok=True)
@@ -546,7 +599,7 @@ def main():
                 "PRONOUN_MIX", "IMG_TOO_WIDE", "IMG_DISTORTED", "IMG_LOW_DPI", "IMG_NO_CAPTION", "EXCLAIM",
                 "TABLE_NOT_3LINE", "TABLE_SPACING", "NO_OUTLINE", "CAPTION_NO_FIELD", "XREF_MANUAL", "XREF_DANGLING",
                 "CITE_MANUAL", "CITE_DANGLING", "BIB_UNCITED", "BIB_NO_FIELD", "BIB_INDENT", "BIB_FORMAT",
-                "PAGE_NUMBER", "MATH_TEXT", "NO_TITLE"]
+                "PAGE_NUMBER", "MATH_TEXT", "NO_TITLE", "META_NOTE"]
     for frag in ("缺文献类型标识", "非网络文献却写了引用日期", "缺 [引用日期]", "全角著录符号", "EINSTEIN"):
         if frag not in out:
             failures.append(f"bad.docx 的 BIB_FORMAT 没查出：{frag}")
@@ -591,6 +644,7 @@ def main():
     failures += table_variant_checks(work)
     failures += pagination_checks(work)
     failures += figure_style_checks(work)
+    failures += front_matter_checks(work)
 
     print("工作目录：", work)
     if failures:
