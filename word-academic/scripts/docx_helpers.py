@@ -945,7 +945,7 @@ def add_equation(doc, latex: str, key: str | None = None, numbered: bool = True)
 
 
 def _symbol_latex(sym: str) -> str:
-    """“U_0”“R_in”“τ'” → LaTeX：主符号照写（排斜体），下标排正体（\mathrm）。已是 LaTeX（含 \ 或 {）的原样返回。"""
+    r"""“U_0”“R_in”“τ'” → LaTeX：主符号照写（排斜体），下标排正体（\mathrm）。已是 LaTeX（含 \ 或 {）的原样返回。"""
     if "\\" in sym or "{" in sym:
         return sym
     main, _, sub = sym.partition("_")
