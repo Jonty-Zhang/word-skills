@@ -281,8 +281,9 @@ class _Layout:
         return out
 
     # ---------- 模拟分页 ----------
-    def simulate(self, blocks):
-        """返回 [(i, j, gap, page)]：blocks[i..j] 这一串因放不下被整体挪到下一页，留下 gap pt 空白。"""
+    def simulate(self, blocks, pages: list | None = None):
+        """返回 [(i, j, gap, page)]：blocks[i..j] 这一串因放不下被整体挪到下一页，留下 gap pt 空白。
+        给了 pages（空列表）时，按顺序填入每个块开始所在的页码（从 1 起）。"""
         P = self.page_h
         y, page, i, n, events = 0.0, 1, 0, len(blocks), []
         while i < n:
@@ -297,6 +298,14 @@ class _Layout:
             if y > 0 and y + need > P:
                 events.append((i, j, P - y, page))
                 y, page = 0.0, page + 1
+            if pages is not None:
+                yy, pg = y, page
+                for b in chain:
+                    pages.append(pg)
+                    yy += b.h
+                    while yy > P:
+                        yy -= P
+                        pg += 1
             y += total
             while y > P:
                 y -= P
@@ -574,3 +583,13 @@ def reduce_float_gaps(doc, gap_ratio: float = GAP_RATIO, move_text: bool = True,
         if not changed:
             break
     return log
+
+
+def estimate_pages(doc) -> list:
+    """估算正文每个块（段落、表格）开始在第几页（物理页，从 1 起）。返回 [(元素, 页码)]，按文档顺序。"""
+    lay = _Layout(doc)
+    blocks = lay.blocks()
+    pages: list = []
+    lay.simulate(blocks, pages)
+    return [(b.el, p) for b, p in zip(blocks, pages)]
+
