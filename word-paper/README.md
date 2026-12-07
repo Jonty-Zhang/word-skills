@@ -5,8 +5,8 @@
 国标的硬性要求一条不少：结构、章节编号、图表、公式、量和单位、参考文献都按 GB/T 7713.2—2022 和 GB/T 7714—2025。字号用课程论文常见的版式，不用期刊排印字号。文字要求说人话，不堆砌学术腔。
 
 姊妹 skill：
-- [word-academic](https://github.com/Jonty-Zhang/word-academic-skill)：严格版，用于期刊投稿。字号也严格按附录 B。
-- [word-report](https://github.com/Jonty-Zhang/word-report-skill)：实验报告、课程报告、汇报稿。
+- [word-academic](../word-academic/)：严格版，用于期刊投稿。字号也严格按附录 B。
+- [word-report](../word-report/)：实验报告、课程报告、汇报稿。
 
 ## 它保证什么
 
@@ -43,10 +43,11 @@ examples/build_sample.py          一篇完整的示例课程论文（数据和�
 
 ## 安装
 
-仓库根目录就是 skill 目录：
+本 skill 在 [word-skills](../README.md) 仓库的 `word-paper/` 文件夹里。仓库 clone 到 `~/.agents/word-skills`，再给这个文件夹建软链（一次装四个见仓库根目录 README）：
 
 ```bash
-git clone https://github.com/Jonty-Zhang/word-paper-skill.git ~/.agents/skills/word-paper
+git clone https://github.com/Jonty-Zhang/word-skills.git ~/.agents/word-skills
+ln -s ../word-skills/word-paper ~/.agents/skills/word-paper
 ln -s ../../.agents/skills/word-paper ~/.claude/skills/word-paper
 ```
 
