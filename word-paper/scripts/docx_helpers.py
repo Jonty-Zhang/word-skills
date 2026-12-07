@@ -441,13 +441,16 @@ def add_heading(doc, title: str, level: int = 1, number: str | None = None):
     return p
 
 
-def add_appendix(doc, title: str, letter: str | None = None):
-    """附录：另起一页；“附录A”与附录标题各占 1 行居中（5.2.5；排法参照 GB/T 7713.1—2025 6.8）。
-    附录内的图、表、式编为 图A.1、表A.1、式(A.1)。"""
+def add_appendix(doc, title: str, letter: str | None = None, new_page: bool = False):
+    """附录：“附录A”与附录标题各占 1 行居中（5.2.5；排法参照 GB/T 7713.1—2025 6.8）。
+    附录内的图、表、式编为 图A.1、表A.1、式(A.1)。
+    默认接着前文排，不另起一页（GB/T 7713.2 没有要求，另起页是学位论文的排法）；
+    只有模板或用户明确要求时才传 new_page=True。"""
     letter = letter or chr(ord("A") + (ord(_state["appendix"]) - ord("A") + 1 if _state["appendix"] else 0))
     _state["appendix"] = letter
     _state["图"] = _state["表"] = _state["式"] = 0
-    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    if new_page:
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
     p = doc.add_heading(level=1)
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     _indent_chars(p, 0)
