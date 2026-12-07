@@ -3,8 +3,8 @@
 严格按国家标准写学术论文的 Word skill，适用于期刊投稿和要求严格按国标排版的论文。结构、编号、图表、公式、量和单位、参考文献、字体字号都对照国标条款检查，字号也严格按 GB/T 7713.2 附录 B（期刊排印字号）。
 
 姊妹 skill：
-- [word-paper](https://github.com/Jonty-Zhang/word-paper-skill)：课程论文版。国标的硬性要求不变，字号放大到课程论文常用的版式，语言更平实。
-- [word-report](https://github.com/Jonty-Zhang/word-report-skill)：实验报告、课程报告、汇报稿。
+- [word-paper](../word-paper/)：课程论文版。国标的硬性要求不变，字号放大到课程论文常用的版式，语言更平实。
+- [word-report](../word-report/)：实验报告、课程报告、汇报稿。
 
 ## 依据的标准
 
@@ -50,10 +50,11 @@ examples/build_sample.py          一篇完整的示例论文（数据和文献�
 
 ## 安装
 
-仓库根目录就是 skill 目录：
+本 skill 在 [word-skills](../README.md) 仓库的 `word-academic/` 文件夹里。仓库 clone 到 `~/.agents/word-skills`，再给这个文件夹建软链（一次装四个见仓库根目录 README）：
 
 ```bash
-git clone https://github.com/Jonty-Zhang/word-academic-skill.git ~/.agents/skills/word-academic
+git clone https://github.com/Jonty-Zhang/word-skills.git ~/.agents/word-skills
+ln -s ../word-skills/word-academic ~/.agents/skills/word-academic
 ln -s ../../.agents/skills/word-academic ~/.claude/skills/word-academic
 ```
 
