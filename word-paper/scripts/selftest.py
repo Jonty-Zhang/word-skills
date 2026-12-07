@@ -389,6 +389,87 @@ def front_matter_checks(work):
     return ["封面目录：" + e for e in errs]
 
 
+def page_break_checks(work):
+    """强制换页：多余的分页报 PAGE_BREAK，封面后、目录前后、横向页不报；有模板时降为 WARN，空白页仍是 ERROR。"""
+    from docx.enum.section import WD_ORIENT, WD_SECTION
+    from docx.enum.text import WD_BREAK
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn as _qn
+
+    checker = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_docx.py")
+
+    def check_pb(path, *extra):
+        p = subprocess.run([sys.executable, checker, path, *extra], capture_output=True, text=True)
+        return [ln for ln in (p.stdout + p.stderr).splitlines() if "[PAGE_BREAK]" in ln]
+
+    def page_break(d):
+        d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+    errs = []
+    # 1. 多余的分页：样式段前分页（每章另起页）、参考文献前的分页符、文末分页符
+    d = Document()
+    ppr = d.styles["Heading 1"].element.get_or_add_pPr()
+    ppr.append(OxmlElement("w:pageBreakBefore"))
+    d.add_paragraph("测试题目")
+    d.add_heading("1　引言", 1)
+    d.add_paragraph("正文。" * 30)
+    d.add_heading("2　方法", 1)
+    d.add_paragraph("正文。" * 30)
+    page_break(d)
+    d.add_paragraph("参考文献")
+    d.add_paragraph("[1] 张三. 测试文献[J]. 测试学报, 2024, 1(1): 1-2.")
+    page_break(d)
+    bad = os.path.join(work, "pagebreak_bad.docx")
+    d.save(bad)
+    lines = check_pb(bad)
+    if not any("[ERROR]" in ln and "非必要的强制换页 3 处" in ln for ln in lines):
+        errs.append(f"每章另起页、参考文献前分页没有报 ERROR（应为 3 处）：{lines}")
+    if not any("[ERROR]" in ln and "文末" in ln for ln in lines):
+        errs.append(f"文末分页符没有报空白页：{lines}")
+    lines = check_pb(bad, "--template")
+    if not any("[WARN]" in ln and "非必要的强制换页" in ln for ln in lines) \
+            or any("[ERROR]" in ln and "非必要" in ln for ln in lines):
+        errs.append(f"--template 时多余分页应降为 WARN：{lines}")
+    if not any("[ERROR]" in ln and "文末" in ln for ln in lines):
+        errs.append(f"--template 时空白页仍应是 ERROR：{lines}")
+
+    # 2. 必要的分页：封面后、目录前后（分页符和分节符两种写法）、横向页
+    d = Document()
+    for t in ("某某大学", "课程论文", "测试题目", "姓名：张三", "学号：2023012345"):
+        d.add_paragraph(t)
+    page_break(d)
+    d.add_paragraph("目录")
+    fp = d.add_paragraph()
+    r = fp.add_run()
+    fc = OxmlElement("w:fldChar")
+    fc.set(_qn("w:fldCharType"), "begin")
+    r._r.append(fc)
+    it = OxmlElement("w:instrText")
+    it.text = 'TOC \\o "1-3" \\h \\z \\u'
+    fp.add_run()._r.append(it)
+    fc2 = OxmlElement("w:fldChar")
+    fc2.set(_qn("w:fldCharType"), "end")
+    fp.add_run()._r.append(fc2)
+    d.add_section(WD_SECTION.NEW_PAGE)
+    d.add_heading("1　引言", 1)
+    d.add_paragraph("正文。" * 30)
+    s = d.add_section(WD_SECTION.NEW_PAGE)
+    s.orientation = WD_ORIENT.LANDSCAPE
+    s.page_width, s.page_height = s.page_height, s.page_width
+    d.add_paragraph("宽表所在的横向页。")
+    s = d.add_section(WD_SECTION.NEW_PAGE)
+    s.orientation = WD_ORIENT.PORTRAIT
+    s.page_width, s.page_height = s.page_height, s.page_width
+    d.add_heading("2　结论", 1)
+    d.add_paragraph("正文。" * 30)
+    good = os.path.join(work, "pagebreak_good.docx")
+    d.save(good)
+    lines = check_pb(good)
+    if lines:
+        errs.append(f"封面后、目录前后、横向页的分页被误报：{lines}")
+    return ["强制换页：" + e for e in errs]
+
+
 def main():
     work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="word-paper-selftest-")
     os.makedirs(work, exist_ok=True)
@@ -446,6 +527,7 @@ def main():
     failures += guard_checks()
     failures += ["分页：" + e for e in pagination_checks(work)]
     failures += figure_style_checks(work)
+    failures += page_break_checks(work)
     failures += front_matter_checks(work)
 
     print("工作目录：", work)
