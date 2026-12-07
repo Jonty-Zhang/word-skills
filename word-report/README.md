@@ -38,9 +38,11 @@ scripts/selftest.py          自测
 
 ## 安装
 
+本 skill 在 [word-skills](../README.md) 仓库的 `word-report/` 文件夹里。仓库 clone 到 `~/.agents/word-skills`，再给这个文件夹建软链（一次装四个见仓库根目录 README）：
+
 ```bash
-git clone https://github.com/Jonty-Zhang/word-report-skill.git
-ln -s "$(pwd)/word-report-skill" ~/.agents/skills/word-report
+git clone https://github.com/Jonty-Zhang/word-skills.git ~/.agents/word-skills
+ln -s ../word-skills/word-report ~/.agents/skills/word-report
 ln -s ../../.agents/skills/word-report ~/.claude/skills/word-report
 ```
 
