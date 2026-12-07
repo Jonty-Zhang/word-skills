@@ -28,6 +28,7 @@
   PRONOUN_MIX     自称混用（笔者/本文 与 我 混用）
   READER_ADDRESS  正文对读者说“您”
   EMPTY_PARAS     连续空段
+  PAGE_BREAK      非必要的强制换页（每章/参考文献/附录另起页、挪图表的分页符），以及造成空白页的分页
   EMOJI           表情符号
   EXCLAIM         感叹号过多
   DASH            破折号过多
@@ -1166,6 +1167,150 @@ def check_meta_notes(doc, rep):
         rep.warn("META_NOTE", f"像是在交代缺数据或数据来源的备注，确认是不是正文需要的局限说明：{soft[:5]}")
 
 
+# ---- 强制换页 ----
+TOC_TITLE_RE = re.compile(r"^(目\s*录|目\s*次|contents)$", re.I)
+
+
+def _xml_on(el) -> bool:
+    return el.get(qn("w:val"), "1").lower() not in ("0", "false", "off")
+
+
+def _style_page_break_before(doc):
+    """返回 (样式 id → 是否段前分页, 默认段落样式 id)，段前分页沿 basedOn 继承。"""
+    by_id, default_id = {}, None
+    for s in doc.styles.element.iter(qn("w:style")):
+        sid = s.get(qn("w:styleId"))
+        by_id[sid] = s
+        if s.get(qn("w:type")) == "paragraph" and _xml_on_default(s):
+            default_id = sid
+    memo = {}
+
+    def on(sid, depth=0):
+        if sid in memo:
+            return memo[sid]
+        s, r = by_id.get(sid), False
+        if s is not None and depth < 20:
+            ppr = s.find(qn("w:pPr"))
+            el = ppr.find(qn("w:pageBreakBefore")) if ppr is not None else None
+            if el is not None:
+                r = _xml_on(el)
+            else:
+                b = s.find(qn("w:basedOn"))
+                r = on(b.get(qn("w:val")), depth + 1) if b is not None else False
+        memo[sid] = r
+        return r
+
+    return on, default_id
+
+
+def _xml_on_default(style_el) -> bool:
+    v = style_el.get(qn("w:default"))
+    return v is not None and v.lower() in ("1", "true", "on")
+
+
+def _sect_shape(sp):
+    """分节符前后版面是否不同：纸张方向/大小、分栏。"""
+    if sp is None:
+        return None
+    sz = sp.find(qn("w:pgSz"))
+    cols = sp.find(qn("w:cols"))
+    w = int(sz.get(qn("w:w"), "0")) if sz is not None else 0
+    h = int(sz.get(qn("w:h"), "0")) if sz is not None else 0
+    n = cols.get(qn("w:num"), "1") if cols is not None else "1"
+    return (w > h, round(w / 100), round(h / 100), n)
+
+
+def check_page_breaks(doc, rep, template=False):
+    """非必要的强制换页：手动分页符、段前分页（段落或样式）、另起一页的分节符。
+
+    允许的：封面之后、目录前后、横向页等版面变化的分节符。每章、摘要、参考文献、致谢、附录
+    另起一页，为了挪图表插分页符，文末或连续分页造成空白页，都不允许。
+    有模板时（--template）降为 WARN，模板要求的分页可以保留；空白页仍是 ERROR。"""
+    body = doc.element.body
+    style_on, default_sid = _style_page_break_before(doc)
+    sect_prs = [p for p in body.iter(qn("w:sectPr"))]  # 按文档顺序：各节结尾，最后一个是 body 的
+    seq = []  # ("text", 文本, 是否目录) / ("break", 描述, 是否分节符且版面变化)
+    sect_i = 0
+
+    def add_text(t, toc=False):
+        seq.append(("text", t, toc))
+
+    for el in body.iterchildren():
+        if el.tag == qn("w:tbl"):
+            add_text("[表格]")
+            continue
+        if el.tag != qn("w:p"):
+            continue
+        ppr = el.find(qn("w:pPr"))
+        t = para_text(el).strip()
+        toc = any("TOC" in (x.text or "").upper().split()[:1] for x in el.iter(qn("w:instrText"))) \
+            or bool(TOC_TITLE_RE.match(t.replace(" ", "").replace("　", "")))
+        if t and ppr is not None and ppr.find(qn("w:pStyle")) is not None:
+            sid = ppr.find(qn("w:pStyle")).get(qn("w:val"))
+        else:
+            sid = default_sid
+        x = ppr.find(qn("w:pageBreakBefore")) if ppr is not None else None
+        if t:
+            if x is not None and _xml_on(x):
+                seq.append(("break", f"「{t[:16]}」设了段前分页", False))
+            elif x is None and sid and style_on(sid):
+                seq.append(("break", f"「{t[:16]}」的样式 {sid} 设了段前分页", False))
+        buf = []
+        for node in el.iter(qn("w:t"), qn("w:br")):
+            if node.tag == qn("w:t"):
+                buf.append(node.text or "")
+            elif node.get(qn("w:type")) == "page":
+                add_text("".join(buf).strip(), toc)
+                buf = []
+                seq.append(("break", "分页符", False))
+        add_text("".join(buf).strip(), toc)
+        if ppr is not None and ppr.find(qn("w:sectPr")) is not None:
+            cur = sect_prs[sect_i] if sect_i < len(sect_prs) else None
+            nxt = sect_prs[sect_i + 1] if sect_i + 1 < len(sect_prs) else None
+            sect_i += 1
+            typ = nxt.find(qn("w:type")) if nxt is not None else None
+            if typ is None or typ.get(qn("w:val"), "nextPage") in ("nextPage", "oddPage", "evenPage"):
+                changed = _sect_shape(cur) != _sect_shape(nxt)
+                seq.append(("break", "另起一页的分节符", changed))
+
+    # 按分页切成块，逐个判断每处分页
+    chunks, breaks = [[]], []
+    for kind, a, b in seq:
+        if kind == "break":
+            breaks.append((a, b))
+            chunks.append([])
+        elif a:
+            chunks[-1].append((a, b))
+    flagged, blank = [], []
+    for i, (desc, shape_changed) in enumerate(breaks):
+        before, after = chunks[i], chunks[i + 1]
+        if not after:
+            # 段前分页本身就在 after 的第一段，不会为空；这里是分页符/分节符后面什么都没有
+            if i + 1 == len(breaks):
+                blank.append(f"文末的{desc}（会多出一张空白页）")
+            elif "段前分页" not in breaks[i + 1][0]:
+                blank.append(f"连续两处分页（{desc}后面是空白页）")
+            # 后面紧跟段前分页的段落：它已在页首，Word 不会再空一页
+            continue
+        if not before:
+            continue  # 文档开头，没有可“换”的页
+        # 封面靠分页符或分节符结束；标题样式的段前分页不算封面页
+        is_cover = "段前分页" not in desc and not any(chunks[:i]) and all(len(t) <= 50 for t, _ in before)
+        near_toc = any(toc for _, toc in before) or any(toc for _, toc in after[:2])
+        if is_cover or near_toc or shape_changed:
+            continue
+        flagged.append(f"{desc}，下一页从「{after[0][0][:16]}」开始")
+    if blank:
+        rep.error("PAGE_BREAK", f"多余的分页造成空白页：{blank[:5]}")
+    if flagged:
+        msg = (f"非必要的强制换页 {len(flagged)} 处：{flagged[:6]}。只有封面后、目录前后、横向页等版面变化才另起一页；"
+               "每章、摘要、参考文献、致谢、附录都接着排，图表放不下交给“与下段同页”和 finalize 的分页处理")
+        if template:
+            rep.warn("PAGE_BREAK", msg + "。模板要求的分页可以保留")
+        else:
+            rep.error("PAGE_BREAK", msg)
+
+
 def check_layout(doc, rep):
     for i, s in enumerate(doc.sections, 1):
         pw, ph = s.page_width / EMU_PER_CM, s.page_height / EMU_PER_CM
@@ -1248,6 +1393,7 @@ def main(argv=None):
     check_outline(doc, rep)
     check_captions(doc, rep)
     check_citations(doc, rep)
+    check_page_breaks(doc, rep, template=args.template)
     check_page_number(doc, rep)
     if not (args.no_layout or args.template):
         check_layout(doc, rep)
