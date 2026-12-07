@@ -644,7 +644,7 @@ def add_references(doc, entries, heading: str = "参考文献", page_break: bool
 
     entries        [(key, 著录文本), ...] 或 {key: 文本}；著录文本用 gbt7714(...) 生成（GB/T 7714—2025）。顺序无所谓，
                    最终按正文首次引用的先后排序（顺序编码制）
-    page_break     论文类另起一页
+    page_break     另起一页。默认不另起，只有模板或用户明确要求时才用
     allow_uncited  默认不允许列出正文没引用的文献（会报错）；True 时排在已引用文献之后
     版式：不首行缩进，悬挂缩进 2 字符，序号后接制表符，续行与第一行文字对齐；五号，两端对齐。
     """
@@ -1209,6 +1209,8 @@ def add_code(doc, code: str, font_pt: float = CODE_PT, shade: str = "F5F5F5", ma
 
 
 def add_page_break(doc):
+    """手动分页符。只在模板或用户明确要求时用：每章、参考文献、附录都接着排，
+    图表放不下交给 finalize 的分页处理，封面和目录用 add_cover / add_toc（自带分节）。"""
     from docx.enum.text import WD_BREAK
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
